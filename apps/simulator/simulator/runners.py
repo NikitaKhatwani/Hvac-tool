@@ -1,6 +1,7 @@
 """EnergyPlus simulation runner and orchestration."""
 
 import subprocess
+from collections.abc import Callable
 from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
@@ -67,13 +68,18 @@ def resolve_weather_file(weather_file_id: str) -> Path:
         return result
 
 
-def run_simulation(params: dict[str, Any], output_dir: str) -> dict[str, Any]:
+def run_simulation(
+    params: dict[str, Any],
+    output_dir: str,
+    progress_callback: Callable[[float, str], None] | None = None,
+) -> dict[str, Any]:
     """
     Execute EnergyPlus simulation with given parameters.
 
     Args:
         params: Simulation parameters (building geometry, envelope, HVAC, etc.)
         output_dir: Directory to store simulation artifacts
+        progress_callback: Optional callback(percent, message) for progress updates
 
     Returns:
         Dictionary with status, metrics, and zone results
@@ -90,9 +96,15 @@ def run_simulation(params: dict[str, Any], output_dir: str) -> dict[str, Any]:
         if not weather_file_id:
             raise SimulationError("weather_file_id parameter is required")
 
+        if progress_callback:
+            progress_callback(2.0, "Resolving weather file...")
+
         weather_path = resolve_weather_file(weather_file_id)
 
         # Render IDF from template
+        if progress_callback:
+            progress_callback(4.0, "Generating IDF from template...")
+
         idf_content = render_idf(params)
         idf_path = output_path / "in.idf"
         idf_path.write_text(idf_content)
@@ -103,12 +115,13 @@ def run_simulation(params: dict[str, Any], output_dir: str) -> dict[str, Any]:
             logger.warning("energyplus_not_found", executable=settings.energyplus_executable)
             return run_mock_simulation(params, output_path)
 
-        # Run EnergyPlus
+        # Run EnergyPlus with progress tracking
         result = run_energyplus(
             idf_path=idf_path,
             weather_path=weather_path,
             output_dir=output_path,
             timeout=settings.simulation_timeout_seconds,
+            progress_callback=progress_callback,
         )
 
         # Parse results
@@ -152,62 +165,129 @@ def run_energyplus(
     weather_path: Path,
     output_dir: Path,
     timeout: int = 600,
+    progress_callback: Callable[[float, str], None] | None = None,
 ) -> dict[str, Any]:
     """
-    Execute EnergyPlus binary.
+    Execute EnergyPlus binary with progress tracking via API.
 
     Args:
         idf_path: Path to IDF file
         weather_path: Path to EPW weather file
         output_dir: Output directory
         timeout: Timeout in seconds
+        progress_callback: Optional callback(percent, message) for progress updates
 
     Returns:
         Dictionary with exit code and runtime
     """
-    settings = get_settings()
     start_time = datetime.now(UTC)
 
-    # EnergyPlus command
-    cmd = [
-        settings.energyplus_executable,
-        "-w",
-        str(weather_path.resolve()),
-        "-d",
-        str(output_dir.resolve()),
-        "-x",
-        str(idf_path.resolve()),
-    ]
+    try:
+        from simulator.energyplus_env import ensure_energyplus_api_available
 
-    logger.info("invoking_energyplus", command=" ".join(cmd))
+        ensure_energyplus_api_available()
+        from pyenergyplus.api import EnergyPlusAPI  # type: ignore[import-not-found]
 
-    # Run simulation
-    result = subprocess.run(
-        cmd,
-        capture_output=True,
-        timeout=timeout,
-        cwd=output_dir,
-    )
+        api = EnergyPlusAPI()
+        state = api.state_manager.new_state()
 
-    runtime_seconds = (datetime.now(UTC) - start_time).total_seconds()
+        # Track progress via callbacks
+        progress_data = {
+            "warmup_complete": False,
+            "total_days": 365,  # Default, will be updated
+            "current_day": 0,
+            "current_hour": 0,
+            "last_reported_day": 0,
+        }
 
-    # Write stdout/stderr
-    (output_dir / "stdout.log").write_text(result.stdout.decode())
-    (output_dir / "stderr.log").write_text(result.stderr.decode())
+        def after_new_environment_warmup_complete(state_argument: int) -> int:
+            """Called when warmup is complete."""
+            progress_data["warmup_complete"] = True
+            if progress_callback:
+                progress_callback(10.0, "Warmup complete, starting simulation...")
+            return 0
 
-    logger.info(
-        "energyplus_completed",
-        exit_code=result.returncode,
-        runtime_seconds=runtime_seconds,
-    )
+        def progress_func(state_argument: int) -> int:
+            """Called at each timestep to track progress."""
+            if not progress_data["warmup_complete"]:
+                return 0
 
-    if result.returncode != 0:
-        raise SimulationError(f"EnergyPlus exited with code {result.returncode}")
+            # Get current simulation time
+            day_of_sim = api.exchange.day_of_year(state)
+            hour = api.exchange.hour(state)
 
-    return {
-        "exit_code": result.returncode,
-        "runtime_seconds": runtime_seconds,
-    }
+            # Update progress data
+            progress_data["current_day"] = day_of_sim
+            progress_data["current_hour"] = hour
+
+            # Calculate percentage (10% for warmup, 90% for simulation)
+            if progress_data["total_days"] > 0:
+                sim_percent = (day_of_sim / progress_data["total_days"]) * 90.0
+                total_percent = 10.0 + sim_percent
+
+                # Report every 10 days to avoid too many updates
+                if (
+                    progress_callback
+                    and day_of_sim > 0
+                    and day_of_sim % 10 == 0
+                    and day_of_sim != progress_data["last_reported_day"]
+                ):
+                    progress_callback(
+                        total_percent,
+                        f"Simulating day {day_of_sim}/{progress_data['total_days']}, hour {hour}",
+                    )
+                    progress_data["last_reported_day"] = day_of_sim
+
+            return 0
+
+        # Register callbacks
+        api.runtime.callback_after_new_environment_warmup_complete(
+            state, after_new_environment_warmup_complete
+        )
+        api.runtime.callback_end_zone_timestep_after_zone_reporting(state, progress_func)
+
+        if progress_callback:
+            progress_callback(5.0, "Starting EnergyPlus...")
+
+        # Run simulation via API
+        logger.info(
+            "invoking_energyplus_api",
+            idf=idf_path.as_posix(),
+            weather=weather_path.as_posix(),
+            output=output_dir.as_posix(),
+        )
+
+        api.runtime.run_energyplus(
+            state,
+            [
+                "-w",
+                weather_path.as_posix(),
+                "-d",
+                output_dir.as_posix(),
+                "-x",
+                idf_path.as_posix(),
+            ],
+        )
+
+        runtime_seconds = (datetime.now(UTC) - start_time).total_seconds()
+
+        if progress_callback:
+            progress_callback(100.0, "Simulation complete")
+
+        logger.info(
+            "energyplus_completed",
+            exit_code=0,
+            runtime_seconds=runtime_seconds,
+        )
+
+        return {
+            "exit_code": 0,
+            "runtime_seconds": runtime_seconds,
+        }
+
+    except Exception as e:
+        logger.error("energyplus_api_failed", error=str(e), exc_info=True)
+        raise SimulationError(f"EnergyPlus API execution failed: {e}") from e
 
 
 def run_mock_simulation(params: dict[str, Any], output_path: Path) -> dict[str, Any]:

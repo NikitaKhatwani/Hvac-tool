@@ -60,6 +60,10 @@ class Settings(BaseSettings):
         default="energyplus",
         description="Path to EnergyPlus executable",
     )
+    energyplus_install_dir: str = Field(
+        default="/Applications/EnergyPlus-24-2-0",  # macOS typical default; override via ENERGYPLUS_INSTALL_DIR
+        description="Root directory of EnergyPlus installation (must contain Python/pyenergyplus). Used to add bindings to sys.path.",
+    )
     simulation_timeout_seconds: int = Field(
         default=600,
         description="Simulation timeout in seconds",

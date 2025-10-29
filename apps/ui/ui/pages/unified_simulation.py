@@ -1,6 +1,5 @@
 """Unified simulation page showing the complete workflow on a single page."""
 
-import time
 from typing import Any
 
 import pandas as pd
@@ -9,6 +8,7 @@ import plotly.graph_objects as go
 import streamlit as st
 
 from ui.client import APIClient
+from ui.progress import poll_simulation_progress
 
 """Render the unified simulation page with Parameters → Engine → Results → Export."""
 st.title("🔬 EnergyPlus Simulation Platform")
@@ -248,11 +248,13 @@ if st.session_state["active_run_id"]:
         with st.expander("📋 View Simulation Parameters"):
             st.json(run.get("params", {}))
 
-        # Auto-polling logic
+        # Auto-polling logic with progress bar
         if status in ["pending", "running"]:
-            with st.spinner(f"Simulation {status}... Checking status every 3 seconds"):
-                time.sleep(3)
-                st.rerun()
+            st.info(f"Simulation {status}... Polling for updates")
+            progress = poll_simulation_progress(run_id, client, poll_interval=3.0)
+
+            # Rerun to show updated status
+            st.rerun()
 
         elif status == "failed":
             st.error(f"❌ Simulation failed: {run.get('error_message', 'Unknown error')}")

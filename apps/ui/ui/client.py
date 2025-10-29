@@ -42,6 +42,13 @@ class APIClient:
         result: dict[str, Any] = response.json()
         return result
 
+    def get_run_progress(self, run_id: str) -> dict[str, Any]:
+        """Get live progress of a running simulation."""
+        response = self.session.get(f"{self.base_url}/runs/{run_id}/progress")
+        response.raise_for_status()
+        result: dict[str, Any] = response.json()
+        return result
+
     def list_runs(self, skip: int = 0, limit: int = 100) -> list[dict[str, Any]]:
         """List all simulation runs."""
         response = self.session.get(

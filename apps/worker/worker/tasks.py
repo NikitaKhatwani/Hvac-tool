@@ -46,6 +46,16 @@ def simulate_energyplus(self: DBTask, run_id: str, params: dict[str, Any]) -> di
         run.status = "running"
         self.session.commit()
 
+        # Initialize progress tracking
+        self.update_state(
+            state="STARTED",
+            meta={
+                "current": 0,
+                "total": 100,
+                "status": "Preparing simulation...",
+            },
+        )
+
         # Prepare output directory
         output_dir = get_settings().artifacts_base_path / f"{run_id}"
         output_dir.mkdir(parents=True, exist_ok=True)
@@ -53,9 +63,22 @@ def simulate_energyplus(self: DBTask, run_id: str, params: dict[str, Any]) -> di
         # Import simulator here to avoid circular dependencies
         from simulator.runners import run_simulation
 
-        # Execute simulation
+        # Define progress callback for live updates
+        def progress_callback(percent: float, message: str) -> None:
+            """Update Celery task progress state."""
+            self.update_state(
+                state="STARTED",
+                meta={
+                    "current": int(percent),
+                    "total": 100,
+                    "status": message,
+                },
+            )
+            logger.debug("progress_update", run_id=run_id, percent=percent, message=message)
+
+        # Execute simulation with progress tracking
         logger.info("invoking_simulator", run_id=run_id, params=params)
-        result = run_simulation(params, str(output_dir))
+        result = run_simulation(params, str(output_dir), progress_callback=progress_callback)
 
         # Store artifacts
         store_artifacts(self.session, run, output_dir)

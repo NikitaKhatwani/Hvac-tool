@@ -6,7 +6,7 @@ Production-ready monorepo for building energy simulation using EnergyPlus, FastA
 
 This is a **uv workspace monorepo** with independently buildable/deployable services:
 
-```
+```bash
 .
 ├── apps/
 │   ├── api/         # FastAPI REST API
@@ -211,9 +211,31 @@ DATABASE_URL=postgresql://user:pass@localhost:5432/energyplus
 REDIS_URL=redis://localhost:6379/0
 API_CORS_ORIGINS=http://localhost:8501
 JWT_SECRET=your-secret-key
+ENERGYPLUS_INSTALL_DIR=/Applications/EnergyPlus-24-1-0
+ENERGYPLUS_EXECUTABLE=energyplus
 ```
 
 Sensible defaults for local development; override for production.
+
+### EnergyPlus Python Bindings
+
+The EnergyPlus installer ships Python bindings in a `Python/` subdirectory inside the installation root.
+
+We dynamically add this path to `sys.path` using `settings.energyplus_install_dir` (env `ENERGYPLUS_INSTALL_DIR`).
+
+Ensure your installation dir contains:
+
+```
+$ENERGYPLUS_INSTALL_DIR/
+    energyplus            # executable
+    Python/               # pyenergyplus bindings
+        pyenergyplus/
+            api.py
+```
+
+If bindings cannot be imported, the task will raise `EnergyPlusImportError` with guidance. Set the env var appropriately in Docker Compose or deployment manifests.
+
+
 
 ## Testing
 

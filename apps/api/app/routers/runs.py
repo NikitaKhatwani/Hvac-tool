@@ -1,7 +1,9 @@
 """Simulation run endpoints."""
 
+from typing import Any
 from uuid import UUID
 
+from celery.result import AsyncResult
 from fastapi import APIRouter, HTTPException, status
 from sqlmodel import col, select
 
@@ -36,14 +38,15 @@ async def create_run(
 
     logger.info("run_created", run_id=str(run.id), user=run.user)
 
-    # Submit to Celery (task name matches worker definition)
+    # Submit to Celery with run_id as task_id for easier progress tracking
     try:
         celery.send_task(
             "worker.tasks.simulate_energyplus",
             args=[str(run.id)],
             kwargs={"params": run.params},
+            task_id=str(run.id),  # Use run ID as Celery task ID
         )
-        logger.info("task_submitted", run_id=str(run.id))
+        logger.info("task_submitted", run_id=str(run.id), task_id=str(run.id))
     except Exception as e:
         logger.error("task_submission_failed", run_id=str(run.id), error=str(e))
         run.status = "failed"
@@ -77,3 +80,43 @@ async def list_runs(
 
     runs = db.exec(query).all()
     return list(runs)
+
+
+@router.get("/{run_id}/progress")
+async def get_run_progress(run_id: UUID, celery: CeleryApp) -> dict[str, Any]:
+    """Get live progress of a running simulation.
+
+    Since we set task_id = run_id when submitting the task,
+    we can directly query Celery using the run_id.
+    """
+    # Get the task result using run_id (which is also the task_id)
+    task: AsyncResult[str] = AsyncResult(str(run_id), app=celery)
+
+    if task.state == "STARTED":
+        return {
+            "state": task.state,
+            "current": task.info.get("current", 0),
+            "total": task.info.get("total", 100),
+            "status": task.info.get("status", ""),
+        }
+    elif task.state == "SUCCESS":
+        return {
+            "state": "COMPLETED",
+            "current": 100,
+            "total": 100,
+            "status": "Simulation complete",
+        }
+    elif task.state == "FAILURE":
+        return {
+            "state": "FAILED",
+            "current": 0,
+            "total": 100,
+            "status": str(task.info) if task.info else "Task failed",
+        }
+    else:
+        return {
+            "state": task.state,
+            "current": 0,
+            "total": 100,
+            "status": f"Task state: {task.state}",
+        }
