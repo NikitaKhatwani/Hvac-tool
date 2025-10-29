@@ -1,16 +1,17 @@
 """Database session management and engine factory."""
 
 from collections.abc import Generator
-from typing import Any
+from typing import TypeAlias
 
 from sqlalchemy import create_engine
+from sqlalchemy.engine import Engine
 from sqlalchemy.orm import sessionmaker
 from sqlmodel import Session, SQLModel
 
 from core.config import get_settings
 
 
-def get_engine() -> Any:
+def get_engine() -> Engine:
     """Create SQLAlchemy engine from settings."""
     settings = get_settings()
     return create_engine(
@@ -22,13 +23,16 @@ def get_engine() -> Any:
     )
 
 
-def create_session_factory() -> sessionmaker:
+SessionFactory: TypeAlias = sessionmaker[Session]
+
+
+def create_session_factory() -> SessionFactory:
     """Create session factory for dependency injection."""
     engine = get_engine()
     return sessionmaker(autocommit=False, autoflush=False, bind=engine, class_=Session)
 
 
-SessionLocal = create_session_factory()
+SessionLocal: SessionFactory = create_session_factory()
 
 
 def get_session() -> Generator[Session, None, None]:

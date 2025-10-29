@@ -8,6 +8,14 @@ from fastapi.middleware.cors import CORSMiddleware
 
 from app.routers import artifacts, health, runs, zones
 from core.config import get_settings
+
+# Import weather router if weather service is available
+try:
+    from weather.routers import weather as weather_router
+
+    WEATHER_AVAILABLE = True
+except ImportError:
+    WEATHER_AVAILABLE = False
 from core.db import init_db
 from core.logging import configure_logging, get_logger
 
@@ -49,6 +57,11 @@ app.include_router(health.router, tags=["health"])
 app.include_router(runs.router, prefix="/runs", tags=["runs"])
 app.include_router(zones.router, prefix="/zones", tags=["zones"])
 app.include_router(artifacts.router, prefix="/artifacts", tags=["artifacts"])
+
+# Include weather router if available
+if WEATHER_AVAILABLE:
+    app.include_router(weather_router.router, prefix="/weather", tags=["weather"])
+    logger.info("weather_router_enabled")
 
 
 @app.get("/")

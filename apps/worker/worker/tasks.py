@@ -7,9 +7,10 @@ from typing import Any
 from uuid import UUID
 
 from celery import Task
-from sqlmodel import select
+from sqlmodel import col, select
 from tenacity import retry, stop_after_attempt, wait_exponential
 
+from core.config import get_settings
 from core.db import create_session_factory
 from core.logging import get_logger
 from core.models import Artifact, Run, ZoneResult
@@ -19,7 +20,7 @@ logger = get_logger(__name__)
 SessionLocal = create_session_factory()
 
 
-class DBTask(Task):
+class DBTask(Task):  # type: ignore[type-arg]
     """Base task with database session management."""
 
     def __call__(self, *args: Any, **kwargs: Any) -> Any:
@@ -29,7 +30,7 @@ class DBTask(Task):
             return super().__call__(*args, **kwargs)
 
 
-@app.task(base=DBTask, bind=True, name="worker.tasks.simulate_energyplus")
+@app.task(base=DBTask, bind=True, name="worker.tasks.simulate_energyplus")  # type: ignore[arg-type]
 def simulate_energyplus(self: DBTask, run_id: str, params: dict[str, Any]) -> dict[str, Any]:
     """Execute EnergyPlus simulation and store results."""
     logger.info("simulation_started", run_id=run_id)
@@ -46,7 +47,7 @@ def simulate_energyplus(self: DBTask, run_id: str, params: dict[str, Any]) -> di
         self.session.commit()
 
         # Prepare output directory
-        output_dir = Path(f"./artifacts/{run_id}")
+        output_dir = get_settings().artifacts_base_path / f"{run_id}"
         output_dir.mkdir(parents=True, exist_ok=True)
 
         # Import simulator here to avoid circular dependencies
@@ -140,8 +141,8 @@ def store_zone_results(session: Any, run: Run, zones: list[dict[str, Any]]) -> N
     logger.info("zone_results_stored", run_id=str(run.id), count=len(zones))
 
 
-@app.task(name="worker.tasks.cleanup_old_runs")
 @retry(stop=stop_after_attempt(3), wait=wait_exponential(multiplier=1, min=4, max=10))
+@app.task(name="worker.tasks.cleanup_old_runs")
 def cleanup_old_runs() -> dict[str, int]:
     """Clean up old completed/failed runs (periodic task)."""
     logger.info("cleanup_started")
@@ -151,7 +152,7 @@ def cleanup_old_runs() -> dict[str, int]:
         cutoff_date = datetime.now(UTC) - timedelta(days=30)
         query = select(Run).where(
             Run.created_at < cutoff_date,
-            Run.status.in_(["completed", "failed"]),
+            col(Run.status).in_(["completed", "failed"]),
         )
 
         runs_to_delete = session.exec(query).all()

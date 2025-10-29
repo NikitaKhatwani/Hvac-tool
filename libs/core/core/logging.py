@@ -2,8 +2,10 @@
 
 import logging
 import sys
+from typing import cast
 
 import structlog
+from structlog.stdlib import BoundLogger
 
 from core.config import get_settings
 
@@ -39,6 +41,7 @@ def configure_logging() -> None:
     )
 
 
-def get_logger(name: str) -> structlog.stdlib.BoundLogger:
-    """Get a configured logger instance."""
-    return structlog.get_logger(name)
+def get_logger(name: str) -> BoundLogger:
+    """Get a configured logger instance with precise typing."""
+    logger = structlog.get_logger(name)
+    return cast("BoundLogger", logger)

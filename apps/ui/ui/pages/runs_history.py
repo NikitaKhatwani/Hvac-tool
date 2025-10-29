@@ -30,16 +30,18 @@ def render_runs_history() -> None:
             return
 
         # Convert to DataFrame
-        runs_df = pd.DataFrame([
-            {
-                "Run ID": r["id"],
-                "Status": r["status"],
-                "Created": r["created_at"][:19],
-                "User": r.get("user", "anonymous"),
-                "Runtime (s)": r.get("runtime_seconds", 0) if r.get("runtime_seconds") else "-",
-            }
-            for r in runs
-        ])
+        runs_df = pd.DataFrame(
+            [
+                {
+                    "Run ID": r["id"],
+                    "Status": r["status"],
+                    "Created": r["created_at"][:19],
+                    "User": r.get("user", "anonymous"),
+                    "Runtime (s)": r.get("runtime_seconds", 0) if r.get("runtime_seconds") else "-",
+                }
+                for r in runs
+            ]
+        )
 
         # Display summary stats
         col_a, col_b, col_c, col_d = st.columns(4)
@@ -69,7 +71,13 @@ def render_runs_history() -> None:
             }
             return colors.get(val, "")
 
-        styled_df = runs_df.style.applymap(color_status, subset=["Status"])
+        # Style status column (applymap sometimes missing in stubs; fallback to apply)
+        styled_df = runs_df.style.apply(
+            lambda col: [color_status(v) for v in col]
+            if col.name == "Status"
+            else ["" for _ in col],
+            axis=0,
+        )
         st.dataframe(styled_df, use_container_width=True, height=400)
 
         # Run details expander

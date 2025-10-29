@@ -4,7 +4,7 @@ from pathlib import Path
 
 from fastapi import APIRouter, HTTPException, status
 from fastapi.responses import FileResponse
-from sqlmodel import select
+from sqlmodel import col, select
 
 from app.deps import DBSession
 from core.dto import ArtifactResponse
@@ -29,7 +29,7 @@ async def list_artifacts(
     if kind:
         query = query.where(Artifact.kind == kind)
 
-    query = query.offset(skip).limit(limit).order_by(Artifact.created_at.desc())
+    query = query.offset(skip).limit(limit).order_by(col(Artifact.created_at).desc())
 
     artifacts = db.exec(query).all()
     return list(artifacts)

@@ -49,7 +49,7 @@ migrate:
 
 seed:
 	@echo "Seeding sample data..."
-	uv run python -m scripts.seed_data
+	uv run python -m scripts.seed_weather
 
 lint:
 	@echo "Running ruff linter..."

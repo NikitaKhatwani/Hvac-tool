@@ -98,12 +98,15 @@ def extract_zone_results(conn: sqlite3.Connection) -> list[dict[str, Any]]:
         # Group by zone
         zones = []
         for zone_name, group in df.groupby("ZoneName"):
+            # Ensure zone_name is a string before lower()
+            zone_name_str = zone_name if isinstance(zone_name, str) else str(zone_name)
+
             # Determine zone type (simplified heuristic)
-            zone_type = "core" if "core" in zone_name.lower() else "perimeter"
+            zone_type = "core" if "core" in zone_name_str.lower() else "perimeter"
 
             zone_data = {
                 "zone_type": zone_type,
-                "zone_name": str(zone_name),
+                "zone_name": zone_name_str,
                 "peak_heat": 0.0,
                 "peak_cool": 0.0,
                 "eui": 0.0,

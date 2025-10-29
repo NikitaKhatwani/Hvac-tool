@@ -37,7 +37,7 @@ app.conf.update(
 app.conf.beat_schedule = {
     "cleanup-old-runs": {
         "task": "worker.tasks.cleanup_old_runs",
-        "schedule": crontab(hour=2, minute=0),  # Daily at 2 AM
+        "schedule": crontab(hour="2", minute="0"),  # Daily at 2 AM
     },
 }
 

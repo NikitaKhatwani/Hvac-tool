@@ -9,6 +9,7 @@
   "window_shgc": 0.4,
   "hvac_cop": 3.0,
   "ventilation_rate": 10.0,
+  "weather_file_id": "722430",
   "climate_zone": "5A",
   "building_type": "office"
 }

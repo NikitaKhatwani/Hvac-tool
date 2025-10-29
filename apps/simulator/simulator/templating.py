@@ -32,7 +32,7 @@ def render_idf(params: dict[str, Any]) -> str:
     )
 
     # Load template
-    template = env.get_template("office_base.idf")
+    template = env.get_template("2ZoneDataCenterHVAC_wEconomizer.idf")
 
     # Add computed parameters
     context = {
@@ -46,4 +46,5 @@ def render_idf(params: dict[str, Any]) -> str:
     idf_content = template.render(**context)
     logger.info("idf_rendered", param_count=len(params))
 
-    return idf_content
+    result: str = idf_content
+    return result

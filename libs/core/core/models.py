@@ -58,3 +58,27 @@ class Artifact(SQLModel, table=True):
     sha256: str = Field(default="")
     size_bytes: int = Field(default=0)
     created_at: datetime = Field(default_factory=utcnow)
+
+
+class WeatherFile(SQLModel, table=True):
+    """Weather file (EPW) for building simulations."""
+
+    __tablename__ = "weather_files"
+
+    id: UUID = Field(default_factory=uuid4, primary_key=True)
+    location_name: str = Field(index=True)  # "Chicago O'Hare International Airport"
+    city: str = Field(index=True)
+    state: str | None = Field(default=None)
+    country: str = Field(index=True)
+    climate_zone: str = Field(index=True)  # "5A"
+    latitude: float = Field(default=0.0)
+    longitude: float = Field(default=0.0)
+    elevation: float | None = Field(default=None)  # meters
+    wmo_station: str | None = Field(default=None, index=True)  # WMO station ID
+    source: str = Field(default="seeded")  # seeded, custom, uploaded
+    file_path: str = Field(default="")
+    sha256: str = Field(default="", index=True)
+    file_size_bytes: int = Field(default=0)
+    epw_metadata: dict[str, Any] = Field(default_factory=dict, sa_column=Column(JSON))
+    created_at: datetime = Field(default_factory=utcnow, index=True)
+    updated_at: datetime = Field(default_factory=utcnow)

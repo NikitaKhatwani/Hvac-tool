@@ -25,7 +25,23 @@ repos:
       - id: mypy
         additional_dependencies:
           - pydantic>=2.0
+          - pydantic-settings
           - sqlmodel
           - types-redis
-        args: [--strict, --ignore-missing-imports]
+          - types-requests
+          - celery-types
+          - fastapi
+          - structlog
+          - pandas-stubs
+          - types-python-jose
+          - jinja2
+          - tenacity
+          - streamlit
+          - opentelemetry-api
+          - opentelemetry-sdk
+          - opentelemetry-exporter-otlp-proto-http
+          - plotly-stubs
+        args: [--config-file=pyproject.toml, --no-warn-unused-ignores, apps/, libs/]
         files: ^(apps|libs)/
+        pass_filenames: false
+        always_run: true

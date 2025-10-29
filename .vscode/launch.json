@@ -133,6 +133,16 @@
       "console": "integratedTerminal",
       "justMyCode": false,
       "python": "${workspaceFolder}/.venv/bin/python"
+    },
+    {
+      "name": "Debug Seed Database Script",
+      "type": "debugpy",
+      "request": "launch",
+      "module": "scripts.seed_weather",
+      "cwd": "${workspaceFolder}",
+      "console": "integratedTerminal",
+      "justMyCode": false,
+      "python": "${workspaceFolder}/.venv/bin/python"
     }
   ],
   "compounds": [

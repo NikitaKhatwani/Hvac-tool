@@ -3,7 +3,7 @@
 from uuid import UUID
 
 from fastapi import APIRouter, HTTPException, status
-from sqlmodel import select
+from sqlmodel import col, select
 
 from app.deps import CeleryApp, CurrentUser, DBSession
 from core.dto import RunCreate, RunResponse
@@ -73,7 +73,7 @@ async def list_runs(
     query = select(Run)
     if user:
         query = query.where(Run.user == user)
-    query = query.offset(skip).limit(limit).order_by(Run.created_at.desc())
+    query = query.offset(skip).limit(limit).order_by(col(Run.created_at).desc())
 
     runs = db.exec(query).all()
     return list(runs)

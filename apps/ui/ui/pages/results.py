@@ -45,7 +45,10 @@ def render_results() -> None:
         with col1:
             st.metric("Created", run.get("created_at", "N/A")[:19])
         with col2:
-            st.metric("Runtime", f"{run.get('runtime_seconds', 0):.1f}s" if run.get("runtime_seconds") else "N/A")
+            st.metric(
+                "Runtime",
+                f"{run.get('runtime_seconds', 0):.1f}s" if run.get("runtime_seconds") else "N/A",
+            )
         with col3:
             st.metric("User", run.get("user", "anonymous"))
 
@@ -92,16 +95,18 @@ def render_results() -> None:
             st.subheader("🏢 Zone Performance")
 
             # Create zone comparison dataframe
-            zone_df = pd.DataFrame([
-                {
-                    "Zone": z.get("zone_name", "Unknown"),
-                    "Type": z.get("zone_type", "unknown"),
-                    "Peak Heating (kW)": z.get("peak_heat", 0) / 1000,
-                    "Peak Cooling (kW)": z.get("peak_cool", 0) / 1000,
-                    "EUI (kWh/m²/yr)": z.get("eui", 0),
-                }
-                for z in zones
-            ])
+            zone_df = pd.DataFrame(
+                [
+                    {
+                        "Zone": z.get("zone_name", "Unknown"),
+                        "Type": z.get("zone_type", "unknown"),
+                        "Peak Heating (kW)": z.get("peak_heat", 0) / 1000,
+                        "Peak Cooling (kW)": z.get("peak_cool", 0) / 1000,
+                        "EUI (kWh/m²/yr)": z.get("eui", 0),
+                    }
+                    for z in zones
+                ]
+            )
 
             # Display table
             st.dataframe(zone_df, use_container_width=True)
@@ -109,18 +114,22 @@ def render_results() -> None:
             # Peak loads chart
             st.subheader("Peak Loads Comparison")
             fig_peaks = go.Figure()
-            fig_peaks.add_trace(go.Bar(
-                name="Peak Heating",
-                x=zone_df["Zone"],
-                y=zone_df["Peak Heating (kW)"],
-                marker_color="indianred",
-            ))
-            fig_peaks.add_trace(go.Bar(
-                name="Peak Cooling",
-                x=zone_df["Zone"],
-                y=zone_df["Peak Cooling (kW)"],
-                marker_color="lightblue",
-            ))
+            fig_peaks.add_trace(
+                go.Bar(
+                    name="Peak Heating",
+                    x=zone_df["Zone"],
+                    y=zone_df["Peak Heating (kW)"],
+                    marker_color="indianred",
+                )
+            )
+            fig_peaks.add_trace(
+                go.Bar(
+                    name="Peak Cooling",
+                    x=zone_df["Zone"],
+                    y=zone_df["Peak Cooling (kW)"],
+                    marker_color="lightblue",
+                )
+            )
             fig_peaks.update_layout(
                 barmode="group",
                 yaxis_title="Peak Load (kW)",

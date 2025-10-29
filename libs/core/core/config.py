@@ -1,6 +1,8 @@
 """Configuration management using pydantic-settings."""
 
-from pydantic import Field, PostgresDsn, RedisDsn
+from pathlib import Path
+
+from pydantic import DirectoryPath, Field, PostgresDsn, RedisDsn
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 
@@ -16,13 +18,13 @@ class Settings(BaseSettings):
 
     # Database
     database_url: PostgresDsn = Field(
-        default="postgresql://postgres:postgres@localhost:5432/energyplus",
+        default="postgresql://postgres:postgres@localhost:5432/energyplus",  # type: ignore[assignment]
         description="PostgreSQL connection URL",
     )
 
     # Redis
     redis_url: RedisDsn = Field(
-        default="redis://localhost:6379/0",
+        default="redis://localhost:6379/0",  # type: ignore[assignment]
         description="Redis connection URL",
     )
 
@@ -62,9 +64,9 @@ class Settings(BaseSettings):
         default=600,
         description="Simulation timeout in seconds",
     )
-    artifacts_base_path: str = Field(
-        default="./artifacts",
-        description="Base path for simulation artifacts",
+    artifacts_base_path: DirectoryPath = Field(
+        default=Path("./artifacts"),
+        description="Base path for artifacts (weather files, simulations). Use absolute path for production/cloud deployments (e.g., /mnt/efs/artifacts)",
     )
 
     # Observability

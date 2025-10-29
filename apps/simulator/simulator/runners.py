@@ -4,19 +4,67 @@ import subprocess
 from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
+from uuid import UUID
+
+from sqlmodel import select
 
 from core.config import get_settings
+from core.db import create_session_factory
 from core.logging import get_logger
+from core.models import WeatherFile
 from simulator.parsing import parse_results
 from simulator.templating import render_idf
 
 logger = get_logger(__name__)
+SessionLocal = create_session_factory()
 
 
 class SimulationError(Exception):
     """Raised when simulation fails."""
 
     pass
+
+
+def resolve_weather_file(weather_file_id: str) -> Path:
+    """
+    Resolve weather file ID to file path.
+
+    Args:
+        weather_file_id: UUID or WMO station code
+
+    Returns:
+        Path to EPW file
+
+    Raises:
+        SimulationError: If weather file not found
+    """
+    with SessionLocal() as session:
+        # Try as UUID first
+        try:
+            uuid = UUID(weather_file_id)
+            weather = session.get(WeatherFile, uuid)
+        except ValueError:
+            # Try as WMO station code
+            weather = session.exec(
+                select(WeatherFile).where(WeatherFile.wmo_station == weather_file_id)
+            ).first()
+
+        if not weather:
+            raise SimulationError(f"Weather file not found: {weather_file_id}")
+
+        file_path = get_settings().artifacts_base_path / weather.file_path
+        if not file_path.exists():
+            raise SimulationError(f"Weather file not found on disk: {file_path}")
+
+        logger.info(
+            "weather_file_resolved",
+            weather_id=str(weather.id),
+            location=weather.location_name,
+            path=str(file_path),
+        )
+
+        result: Path = file_path
+        return result
 
 
 def run_simulation(params: dict[str, Any], output_dir: str) -> dict[str, Any]:
@@ -37,6 +85,13 @@ def run_simulation(params: dict[str, Any], output_dir: str) -> dict[str, Any]:
     logger.info("preparing_simulation", params=params, output_dir=output_dir)
 
     try:
+        # Resolve weather file
+        weather_file_id = params.get("weather_file_id")
+        if not weather_file_id:
+            raise SimulationError("weather_file_id parameter is required")
+
+        weather_path = resolve_weather_file(weather_file_id)
+
         # Render IDF from template
         idf_content = render_idf(params)
         idf_path = output_path / "in.idf"
@@ -51,6 +106,7 @@ def run_simulation(params: dict[str, Any], output_dir: str) -> dict[str, Any]:
         # Run EnergyPlus
         result = run_energyplus(
             idf_path=idf_path,
+            weather_path=weather_path,
             output_dir=output_path,
             timeout=settings.simulation_timeout_seconds,
         )
@@ -66,9 +122,9 @@ def run_simulation(params: dict[str, Any], output_dir: str) -> dict[str, Any]:
             "zones": zones,
         }
 
-    except subprocess.TimeoutExpired:
+    except subprocess.TimeoutExpired as e:
         logger.error("simulation_timeout", timeout=settings.simulation_timeout_seconds)
-        raise SimulationError("Simulation exceeded timeout")
+        raise SimulationError("Simulation exceeded timeout") from e
 
     except SimulationError:
         raise
@@ -93,6 +149,7 @@ def is_energyplus_available(executable: str) -> bool:
 
 def run_energyplus(
     idf_path: Path,
+    weather_path: Path,
     output_dir: Path,
     timeout: int = 600,
 ) -> dict[str, Any]:
@@ -101,6 +158,7 @@ def run_energyplus(
 
     Args:
         idf_path: Path to IDF file
+        weather_path: Path to EPW weather file
         output_dir: Output directory
         timeout: Timeout in seconds
 
@@ -113,9 +171,12 @@ def run_energyplus(
     # EnergyPlus command
     cmd = [
         settings.energyplus_executable,
-        "-w", "weather.epw",  # Weather file (would be parameterized in production)
-        "-d", str(output_dir),
-        str(idf_path),
+        "-w",
+        str(weather_path.resolve()),
+        "-d",
+        str(output_dir.resolve()),
+        "-x",
+        str(idf_path.resolve()),
     ]
 
     logger.info("invoking_energyplus", command=" ".join(cmd))

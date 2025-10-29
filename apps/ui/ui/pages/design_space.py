@@ -24,6 +24,59 @@ def render_design_space() -> None:
 
     # Create form for parameters
     with st.form("simulation_params"):
+        st.subheader("Weather & Location")
+
+        # Weather file selection
+        col_weather1, col_weather2 = st.columns([3, 1])
+
+        with col_weather1:
+            # Check if weather service is available
+            try:
+                weather_files = client.search_weather_files(limit=100)
+                weather_available = True
+            except Exception:
+                weather_available = False
+                weather_files = []
+
+            if weather_available and weather_files:
+                # Create options for dropdown
+                weather_options = {}
+
+                for wf in weather_files:
+                    display_name = f"{wf['city']}, {wf['country']} ({wf['climate_zone']})"
+                    weather_options[wf["id"]] = display_name
+
+                # Determine default index
+                default_index = 0
+                if "selected_weather_id" in st.session_state:
+                    weather_keys = list(weather_options.keys())
+                    if st.session_state["selected_weather_id"] in weather_keys:
+                        default_index = weather_keys.index(st.session_state["selected_weather_id"])
+
+                selected_weather = st.selectbox(
+                    "Weather File",
+                    options=list(weather_options.keys()),
+                    format_func=lambda x: weather_options[x],
+                    index=default_index,
+                    help="Select a weather file for the simulation. Go to Weather Files page to browse or upload custom files.",
+                )
+
+            else:
+                st.warning(
+                    "⚠️ Weather service not available or no weather files found.\n\n"
+                    "Make sure the weather service is running and weather files are uploaded."
+                )
+                selected_weather = None
+
+        with col_weather2:
+            st.markdown("**Quick Actions**")
+            if st.form_submit_button("🌦️ Browse Weather Files", type="secondary"):
+                st.info(
+                    "💡 Use the 'Weather Files' page in the sidebar to browse and select weather files."
+                )
+
+        st.divider()
+
         st.subheader("Building Geometry")
 
         col1, col2 = st.columns(2)
@@ -135,6 +188,13 @@ def render_design_space() -> None:
                 "climate_zone": "5A",
                 "building_type": "office",
             }
+
+            # Add weather file if selected
+            if selected_weather:
+                params["weather_file_id"] = selected_weather
+            else:
+                st.error("No weather file selected. Please ensure weather files are available.")
+                st.stop()
 
             try:
                 with st.spinner("Submitting simulation..."):

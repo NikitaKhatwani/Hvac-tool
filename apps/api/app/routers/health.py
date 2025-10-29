@@ -30,7 +30,9 @@ async def health_check(db: DBSession, redis: RedisClient) -> HealthResponse:
     except Exception:
         redis_status = "disconnected"
 
-    overall_status = "healthy" if db_status == "connected" and redis_status == "connected" else "degraded"
+    overall_status = (
+        "healthy" if db_status == "connected" and redis_status == "connected" else "degraded"
+    )
 
     return HealthResponse(
         status=overall_status,

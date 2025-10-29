@@ -26,6 +26,9 @@ class SimulationParams(BaseModel):
     hvac_cop: float = Field(gt=0, description="HVAC coefficient of performance")
     ventilation_rate: float = Field(ge=0, description="Ventilation rate in L/s/person")
 
+    # Weather
+    weather_file_id: str = Field(description="Weather file ID (UUID or WMO station code)")
+
     # Additional metadata
     climate_zone: str = Field(default="5A", description="ASHRAE climate zone")
     building_type: str = Field(default="office", description="Building type")
