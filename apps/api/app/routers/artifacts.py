@@ -1,12 +1,11 @@
 """Artifact download endpoints."""
 
-from pathlib import Path
-
 from fastapi import APIRouter, HTTPException, status
 from fastapi.responses import FileResponse
 from sqlmodel import col, select
 
 from app.deps import DBSession
+from core.config import get_settings
 from core.dto import ArtifactResponse
 from core.models import Artifact
 
@@ -42,7 +41,7 @@ async def download_artifact(artifact_id: int, db: DBSession) -> FileResponse:
     if not artifact:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Artifact not found")
 
-    file_path = Path(artifact.path)
+    file_path = get_settings().artifacts_base_path / artifact.path
     if not file_path.exists():
         raise HTTPException(
             status_code=status.HTTP_404_NOT_FOUND,
@@ -66,7 +65,7 @@ async def download_idf(artifact_id: int, db: DBSession) -> FileResponse:
             detail="IDF artifact not found",
         )
 
-    file_path = Path(artifact.path)
+    file_path = get_settings().artifacts_base_path / artifact.path
     if not file_path.exists():
         raise HTTPException(
             status_code=status.HTTP_404_NOT_FOUND,

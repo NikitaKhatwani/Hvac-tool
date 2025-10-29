@@ -112,7 +112,7 @@ def store_artifacts(session: Any, run: Run, output_dir: Path) -> None:
         artifact = Artifact(
             run_id=run.id,
             kind=kind,
-            path=str(file_path),
+            path=file_path.relative_to(get_settings().artifacts_base_path).as_posix(),
             filename=file_path.name,
             sha256=sha256,
             size_bytes=file_path.stat().st_size,
