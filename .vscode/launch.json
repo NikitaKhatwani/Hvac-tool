@@ -1,0 +1,150 @@
+{
+  "version": "0.2.0",
+  "configurations": [
+    {
+      "name": "Debug API (FastAPI)",
+      "type": "debugpy",
+      "request": "launch",
+      "module": "uvicorn",
+      "args": [
+        "app.main:app",
+        "--host",
+        "0.0.0.0",
+        "--port",
+        "8000",
+        "--reload"
+      ],
+      "cwd": "${workspaceFolder}/apps/api",
+      "env": {
+        "DATABASE_URL": "postgresql://postgres:postgres@localhost:5432/energyplus",
+        "REDIS_URL": "redis://localhost:6379/0",
+        "CELERY_BROKER_URL": "redis://localhost:6379/0",
+        "CELERY_RESULT_BACKEND": "redis://localhost:6379/0",
+        "LOG_LEVEL": "DEBUG"
+      },
+      "console": "integratedTerminal",
+      "justMyCode": false,
+      "python": "${workspaceFolder}/.venv/bin/python"
+    },
+    {
+      "name": "Debug Worker (Celery)",
+      "type": "debugpy",
+      "request": "launch",
+      "module": "celery",
+      "args": [
+        "-A",
+        "worker.celery_app",
+        "worker",
+        "--loglevel=debug",
+        "--pool=solo"
+      ],
+      "cwd": "${workspaceFolder}/apps/worker",
+      "env": {
+        "DATABASE_URL": "postgresql://postgres:postgres@localhost:5432/energyplus",
+        "REDIS_URL": "redis://localhost:6379/0",
+        "CELERY_BROKER_URL": "redis://localhost:6379/0",
+        "CELERY_RESULT_BACKEND": "redis://localhost:6379/0",
+        "LOG_LEVEL": "DEBUG"
+      },
+      "console": "integratedTerminal",
+      "justMyCode": false,
+      "python": "${workspaceFolder}/.venv/bin/python"
+    },
+    {
+      "name": "Debug UI (Streamlit)",
+      "type": "debugpy",
+      "request": "launch",
+      "module": "streamlit",
+      "args": [
+        "run",
+        "ui/main.py",
+        "--server.port",
+        "8501"
+      ],
+      "cwd": "${workspaceFolder}/apps/ui",
+      "env": {
+        "API_HOST": "localhost",
+        "API_PORT": "8000"
+      },
+      "console": "integratedTerminal",
+      "justMyCode": false,
+      "python": "${workspaceFolder}/.venv/bin/python"
+    },
+    {
+      "name": "Debug Simulator CLI",
+      "type": "debugpy",
+      "request": "launch",
+      "module": "simulator",
+      "args": [
+        "run",
+        "--params",
+        "${workspaceFolder}/examples/sample_params.json",
+        "--out",
+        "${workspaceFolder}/artifacts/debug-run"
+      ],
+      "cwd": "${workspaceFolder}/apps/simulator",
+      "console": "integratedTerminal",
+      "justMyCode": false,
+      "python": "${workspaceFolder}/.venv/bin/python"
+    },
+    {
+      "name": "Debug Current Test File",
+      "type": "debugpy",
+      "request": "launch",
+      "module": "pytest",
+      "args": [
+        "${file}",
+        "-v",
+        "-s"
+      ],
+      "cwd": "${workspaceFolder}",
+      "console": "integratedTerminal",
+      "justMyCode": false,
+      "python": "${workspaceFolder}/.venv/bin/python"
+    },
+    {
+      "name": "Debug All Tests",
+      "type": "debugpy",
+      "request": "launch",
+      "module": "pytest",
+      "args": [
+        "tests/",
+        "-v",
+        "-s"
+      ],
+      "cwd": "${workspaceFolder}",
+      "console": "integratedTerminal",
+      "justMyCode": false,
+      "python": "${workspaceFolder}/.venv/bin/python"
+    },
+    {
+      "name": "Debug Alembic Migration",
+      "type": "debugpy",
+      "request": "launch",
+      "module": "alembic",
+      "args": [
+        "upgrade",
+        "head"
+      ],
+      "cwd": "${workspaceFolder}/migrations",
+      "env": {
+        "DATABASE_URL": "postgresql://postgres:postgres@localhost:5432/energyplus"
+      },
+      "console": "integratedTerminal",
+      "justMyCode": false,
+      "python": "${workspaceFolder}/.venv/bin/python"
+    }
+  ],
+  "compounds": [
+    {
+      "name": "Debug Full Stack (API + Worker + UI)",
+      "configurations": [
+        "Debug API (FastAPI)",
+        "Debug Worker (Celery)",
+        "Debug UI (Streamlit)"
+      ],
+      "stopAll": true,
+      "preLaunchTask": "Start Infrastructure"
+    }
+  ]
+}
