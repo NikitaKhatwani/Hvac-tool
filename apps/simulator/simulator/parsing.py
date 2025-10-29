@@ -226,7 +226,7 @@ def parse_timeseries_from_sql(sql_path: Path) -> dict[str, Any]:
             ReportDataDictionary
         WHERE
             ReportingFrequency = 'Hourly'
-        """
+        """  # TODO: refine to choose specific runperiods
 
         dict_df = pd.read_sql_query(dict_query, conn)
 
