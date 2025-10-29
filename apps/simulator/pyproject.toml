@@ -1,0 +1,25 @@
+[project]
+name = "simulator"
+version = "0.1.0"
+description = "EnergyPlus orchestration library and CLI"
+requires-python = ">=3.11"
+
+dependencies = [
+    "core",
+    "jinja2>=3.1.0",
+    "pandas>=2.2.0",
+    "click>=8.1.0",
+]
+
+[project.scripts]
+simulator = "simulator.__main__:cli"
+
+[tool.uv.sources]
+core = { workspace = true }
+
+[tool.hatch.build.targets.wheel]
+packages = ["simulator"]
+
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"

@@ -1,0 +1,14 @@
+{
+  "floor_area": 1000.0,
+  "window_to_wall_ratio": 0.3,
+  "aspect_ratio": 1.5,
+  "orientation": 0.0,
+  "wall_u_value": 0.5,
+  "roof_u_value": 0.3,
+  "window_u_value": 2.0,
+  "window_shgc": 0.4,
+  "hvac_cop": 3.0,
+  "ventilation_rate": 10.0,
+  "climate_zone": "5A",
+  "building_type": "office"
+}

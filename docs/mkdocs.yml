@@ -1,0 +1,50 @@
+site_name: EnergyPlus Simulation Platform
+site_description: Production-ready EnergyPlus simulation platform
+site_author: Platform Engineering Team
+
+repo_url: https://github.com/your-org/energyplus-platform
+repo_name: energyplus-platform
+
+theme:
+  name: material
+  palette:
+    primary: blue
+    accent: light blue
+  features:
+    - navigation.tabs
+    - navigation.sections
+    - toc.integrate
+    - search.suggest
+
+nav:
+  - Home: index.md
+  - Getting Started:
+      - Installation: getting-started/installation.md
+      - Quick Start: getting-started/quickstart.md
+      - Configuration: getting-started/configuration.md
+  - Architecture:
+      - Overview: architecture/overview.md
+      - Services: architecture/services.md
+      - Data Model: architecture/data-model.md
+  - API Reference:
+      - REST API: api/rest.md
+      - Python SDK: api/python.md
+  - Deployment:
+      - Docker Compose: deployment/docker-compose.md
+      - Kubernetes: deployment/kubernetes.md
+      - Production: deployment/production.md
+  - ADRs:
+      - ADR-001: Workspace Structure: adrs/001-workspace-structure.md
+      - ADR-002: Async Task Queue: adrs/002-async-task-queue.md
+
+markdown_extensions:
+  - admonition
+  - codehilite
+  - pymdownx.superfences
+  - pymdownx.tabbed
+  - toc:
+      permalink: true
+
+plugins:
+  - search
+  - mkdocstrings

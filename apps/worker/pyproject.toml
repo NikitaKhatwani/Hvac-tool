@@ -1,0 +1,24 @@
+[project]
+name = "worker"
+version = "0.1.0"
+description = "Celery worker for EnergyPlus simulations"
+requires-python = ">=3.11"
+
+dependencies = [
+    "core",
+    "simulator",
+    "celery[redis]>=5.4.0",
+    "redis>=5.2.0",
+    "tenacity>=9.0.0",
+]
+
+[tool.uv.sources]
+core = { workspace = true }
+simulator = { workspace = true }
+
+[tool.hatch.build.targets.wheel]
+packages = ["worker"]
+
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"

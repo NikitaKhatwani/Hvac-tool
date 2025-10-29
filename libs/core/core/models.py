@@ -1,0 +1,60 @@
+"""Domain models for EnergyPlus simulation platform."""
+
+from datetime import UTC, datetime
+from typing import Any
+from uuid import UUID, uuid4
+
+from sqlalchemy import JSON, Column
+from sqlmodel import Field, SQLModel
+
+
+def utcnow() -> datetime:
+    """Return current UTC time as timezone-aware datetime."""
+    return datetime.now(UTC)
+
+
+class Run(SQLModel, table=True):
+    """Simulation run record with parameters, status, and results."""
+
+    __tablename__ = "runs"
+
+    id: UUID = Field(default_factory=uuid4, primary_key=True)
+    status: str = Field(default="pending", index=True)
+    created_at: datetime = Field(default_factory=utcnow, index=True)
+    updated_at: datetime = Field(default_factory=utcnow)
+    user: str | None = Field(default=None, index=True)
+    params: dict[str, Any] = Field(default_factory=dict, sa_column=Column(JSON))
+    artifacts_path: str = Field(default="")
+    metrics: dict[str, Any] | None = Field(default=None, sa_column=Column(JSON))
+    error_message: str | None = Field(default=None)
+    runtime_seconds: float | None = Field(default=None)
+
+
+class ZoneResult(SQLModel, table=True):
+    """Thermal performance metrics for a specific zone."""
+
+    __tablename__ = "zone_results"
+
+    id: int | None = Field(default=None, primary_key=True)
+    run_id: UUID = Field(foreign_key="runs.id", index=True)
+    zone_type: str = Field(index=True)  # core, perimeter
+    zone_name: str = Field(default="")
+    peak_heat: float = Field(default=0.0)  # W
+    peak_cool: float = Field(default=0.0)  # W
+    eui: float = Field(default=0.0)  # kWh/m²/yr
+    demand_bins: dict[str, Any] = Field(default_factory=dict, sa_column=Column(JSON))
+
+
+class Artifact(SQLModel, table=True):
+    """Stored simulation artifacts (IDF, outputs, SQL databases)."""
+
+    __tablename__ = "artifacts"
+
+    id: int | None = Field(default=None, primary_key=True)
+    run_id: UUID = Field(foreign_key="runs.id", index=True)
+    kind: str = Field(index=True)  # idf, output, sql
+    path: str = Field(default="")
+    filename: str = Field(default="")
+    sha256: str = Field(default="")
+    size_bytes: int = Field(default=0)
+    created_at: datetime = Field(default_factory=utcnow)

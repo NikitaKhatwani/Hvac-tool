@@ -1,0 +1,110 @@
+version: '3.8'
+
+services:
+  # PostgreSQL Database
+  postgres:
+    image: postgres:16-alpine
+    container_name: energyplus-postgres
+    environment:
+      POSTGRES_USER: postgres
+      POSTGRES_PASSWORD: postgres
+      POSTGRES_DB: energyplus
+    ports:
+      - "5432:5432"
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U postgres"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+
+  # Redis Cache & Broker
+  redis:
+    image: redis:7-alpine
+    container_name: energyplus-redis
+    ports:
+      - "6379:6379"
+    volumes:
+      - redis_data:/data
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+
+  # FastAPI Service
+  api:
+    build:
+      context: .
+      dockerfile: ./infra/docker/Dockerfile.api
+    container_name: energyplus-api
+    ports:
+      - "8000:8000"
+    environment:
+      DATABASE_URL: postgresql://postgres:postgres@postgres:5432/energyplus
+      REDIS_URL: redis://redis:6379/0
+      CELERY_BROKER_URL: redis://redis:6379/0
+      CELERY_RESULT_BACKEND: redis://redis:6379/0
+      LOG_LEVEL: INFO
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+    volumes:
+      - ./artifacts:/app/artifacts
+      - ./apps/api:/app/apps/api
+      - ./libs/core:/app/libs/core
+    command: uvicorn app.main:app --host 0.0.0.0 --port 8000 --reload
+    healthcheck:
+      test: ["CMD", "curl", "-f", "http://localhost:8000/healthz"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+
+  # Celery Worker
+  worker:
+    build:
+      context: .
+      dockerfile: ./infra/docker/Dockerfile.worker
+    container_name: energyplus-worker
+    environment:
+      DATABASE_URL: postgresql://postgres:postgres@postgres:5432/energyplus
+      REDIS_URL: redis://redis:6379/0
+      CELERY_BROKER_URL: redis://redis:6379/0
+      CELERY_RESULT_BACKEND: redis://redis:6379/0
+      LOG_LEVEL: INFO
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+    volumes:
+      - ./artifacts:/app/artifacts
+      - ./apps/worker:/app/apps/worker
+      - ./apps/simulator:/app/apps/simulator
+      - ./libs/core:/app/libs/core
+    command: celery -A worker.celery_app worker --loglevel=info
+
+  # Streamlit UI
+  ui:
+    build:
+      context: .
+      dockerfile: ./infra/docker/Dockerfile.ui
+    container_name: energyplus-ui
+    ports:
+      - "8501:8501"
+    environment:
+      API_HOST: api
+      API_PORT: 8000
+    depends_on:
+      - api
+    volumes:
+      - ./apps/ui:/app/apps/ui
+      - ./libs/core:/app/libs/core
+    command: streamlit run ui/main.py --server.port 8501 --server.address 0.0.0.0
+
+volumes:
+  postgres_data:
+  redis_data:

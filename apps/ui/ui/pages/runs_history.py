@@ -1,0 +1,114 @@
+"""Runs history page."""
+
+import pandas as pd
+import streamlit as st
+
+from ui.client import APIClient
+
+
+def render_runs_history() -> None:
+    """Render the runs history page."""
+    st.title("📜 Runs History")
+
+    client = APIClient()
+
+    # Filters
+    col1, col2 = st.columns([3, 1])
+    with col1:
+        st.write("View all simulation runs")
+    with col2:
+        if st.button("🔄 Refresh"):
+            st.rerun()
+
+    try:
+        # Fetch runs
+        with st.spinner("Loading runs..."):
+            runs = client.list_runs(limit=50)
+
+        if not runs:
+            st.info("No runs found. Submit a simulation from the Design Space page.")
+            return
+
+        # Convert to DataFrame
+        runs_df = pd.DataFrame([
+            {
+                "Run ID": r["id"],
+                "Status": r["status"],
+                "Created": r["created_at"][:19],
+                "User": r.get("user", "anonymous"),
+                "Runtime (s)": r.get("runtime_seconds", 0) if r.get("runtime_seconds") else "-",
+            }
+            for r in runs
+        ])
+
+        # Display summary stats
+        col_a, col_b, col_c, col_d = st.columns(4)
+        with col_a:
+            st.metric("Total Runs", len(runs))
+        with col_b:
+            completed = sum(1 for r in runs if r["status"] == "completed")
+            st.metric("Completed", completed)
+        with col_c:
+            running = sum(1 for r in runs if r["status"] == "running")
+            st.metric("Running", running)
+        with col_d:
+            failed = sum(1 for r in runs if r["status"] == "failed")
+            st.metric("Failed", failed)
+
+        # Display runs table
+        st.subheader("All Runs")
+
+        # Add color coding for status
+        def color_status(val: str) -> str:
+            """Color code status values."""
+            colors = {
+                "completed": "background-color: #90EE90",
+                "running": "background-color: #FFFFE0",
+                "pending": "background-color: #E0E0E0",
+                "failed": "background-color: #FFB6C1",
+            }
+            return colors.get(val, "")
+
+        styled_df = runs_df.style.applymap(color_status, subset=["Status"])
+        st.dataframe(styled_df, use_container_width=True, height=400)
+
+        # Run details expander
+        st.subheader("Run Details")
+        selected_run_id = st.selectbox(
+            "Select a run to view details",
+            options=[r["id"] for r in runs],
+            format_func=lambda x: f"{x[:8]}... ({next(r['status'] for r in runs if r['id'] == x)})",
+        )
+
+        if selected_run_id:
+            run = client.get_run(selected_run_id)
+
+            col_x, col_y = st.columns([2, 1])
+
+            with col_x:
+                st.json(run)
+
+            with col_y:
+                st.markdown("**Actions**")
+
+                # View results button
+                if st.button("👁️ View Results"):
+                    st.session_state["last_run_id"] = selected_run_id
+                    st.info("Go to the Results page to view full details")
+
+                # Download IDF button
+                try:
+                    artifacts = client.list_artifacts(selected_run_id)
+                    idf_artifacts = [a for a in artifacts if a["kind"] == "idf"]
+
+                    if idf_artifacts:
+                        download_url = client.download_artifact_url(idf_artifacts[0]["id"])
+                        st.markdown(f"[⬇️ Download IDF]({download_url})")
+                    else:
+                        st.info("No IDF available")
+
+                except Exception as e:
+                    st.warning(f"Could not load artifacts: {e}")
+
+    except Exception as e:
+        st.error(f"Failed to load runs: {e}")
