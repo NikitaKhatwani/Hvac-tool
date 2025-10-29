@@ -1,11 +1,14 @@
 """Domain models for EnergyPlus simulation platform."""
 
 from datetime import UTC, datetime
-from typing import Any
+from typing import Any, Literal
 from uuid import UUID, uuid4
 
 from sqlalchemy import JSON, Column
 from sqlmodel import Field, SQLModel
+
+# Artifact kind literals
+ArtifactKind = Literal["idf", "sql", "csv", "html", "log", "other"]
 
 
 def utcnow() -> datetime:
@@ -52,7 +55,7 @@ class Artifact(SQLModel, table=True):
 
     id: int | None = Field(default=None, primary_key=True)
     run_id: UUID = Field(foreign_key="runs.id", index=True)
-    kind: str = Field(index=True)  # idf, output, sql
+    kind: str = Field(index=True)  # Will be ArtifactKind values: idf, sql, csv, html, log, other
     path: str = Field(default="")
     filename: str = Field(default="")
     sha256: str = Field(default="")

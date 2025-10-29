@@ -6,7 +6,7 @@ from typing import Any
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 
-from app.routers import artifacts, health, runs, zones
+from app.routers import artifacts, health, runs, timeseries, zones
 from core.config import get_settings
 
 # Import weather router if weather service is available
@@ -57,6 +57,7 @@ app.include_router(health.router, tags=["health"])
 app.include_router(runs.router, prefix="/runs", tags=["runs"])
 app.include_router(zones.router, prefix="/zones", tags=["zones"])
 app.include_router(artifacts.router, prefix="/artifacts", tags=["artifacts"])
+app.include_router(timeseries.router, prefix="/timeseries", tags=["timeseries"])
 
 # Include weather router if available
 if WEATHER_AVAILABLE:

@@ -99,12 +99,20 @@ def store_artifacts(session: Any, run: Run, output_dir: Path) -> None:
         if not file_path.is_file():
             continue
 
-        # Determine artifact kind
-        kind = "output"
-        if file_path.suffix == ".idf":
+        # Determine artifact kind based on file extension
+        suffix = file_path.suffix.lower()
+        if suffix == ".idf":
             kind = "idf"
-        elif file_path.suffix == ".sql":
+        elif suffix == ".sql":
             kind = "sql"
+        elif suffix in [".csv", ".tsv"]:
+            kind = "csv"
+        elif suffix in [".html", ".htm"]:
+            kind = "html"
+        elif suffix in [".log", ".err", ".out"]:
+            kind = "log"
+        else:
+            kind = "other"
 
         # Compute SHA256
         sha256 = hashlib.sha256(file_path.read_bytes()).hexdigest()

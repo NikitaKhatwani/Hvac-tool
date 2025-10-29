@@ -62,6 +62,13 @@ class APIClient:
         result: list[dict[str, Any]] = response.json()
         return result
 
+    def get_timeseries(self, run_id: str) -> dict[str, Any]:
+        """Get timeseries data for a specific run."""
+        response = self.session.get(f"{self.base_url}/timeseries/{run_id}")
+        response.raise_for_status()
+        result: dict[str, Any] = response.json()
+        return result
+
     def list_artifacts(self, run_id: str) -> list[dict[str, Any]]:
         """List artifacts for a specific run."""
         response = self.session.get(

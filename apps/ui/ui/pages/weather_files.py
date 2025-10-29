@@ -6,26 +6,6 @@ import streamlit as st
 from ui.client import APIClient
 
 
-def render_weather_files() -> None:
-    """Render the weather files page."""
-    st.title("🌦️ Weather Files Library")
-    st.markdown("Browse, search, and upload weather files for simulations.")
-
-    client = APIClient()
-
-    # Create tabs for different functionality
-    tab1, tab2, tab3 = st.tabs(["📚 Browse & Search", "📤 Upload Custom File", "📊 Statistics"])
-
-    with tab1:
-        render_browse_tab(client)
-
-    with tab2:
-        render_upload_tab(client)
-
-    with tab3:
-        render_stats_tab(client)
-
-
 def render_browse_tab(client: APIClient) -> None:
     """Render the browse and search tab."""
     st.subheader("Search Weather Files")
@@ -335,3 +315,22 @@ def render_stats_tab(client: APIClient) -> None:
     except Exception as e:
         st.error(f"Failed to load statistics: {e}")
         st.warning("Make sure the weather service is running.")
+
+
+"""Render the weather files page."""
+st.title("🌦️ Weather Files Library")
+st.markdown("Browse, search, and upload weather files for simulations.")
+
+client = APIClient()
+
+# Create tabs for different functionality
+tab1, tab2, tab3 = st.tabs(["📚 Browse & Search", "📤 Upload Custom File", "📊 Statistics"])
+
+with tab1:
+    render_browse_tab(client)
+
+with tab2:
+    render_upload_tab(client)
+
+with tab3:
+    render_stats_tab(client)

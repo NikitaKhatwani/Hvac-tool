@@ -1,0 +1,79 @@
+"""Timeseries data endpoints for simulation results."""
+
+from typing import Any
+from uuid import UUID
+
+from fastapi import APIRouter, HTTPException, status
+from sqlmodel import and_, select
+
+from app.deps import DBSession
+from core.config import get_settings
+from core.logging import get_logger
+from core.models import Artifact, Run
+
+router = APIRouter()
+logger = get_logger(__name__)
+
+
+@router.get("/{run_id}")
+async def get_timeseries(run_id: UUID, db: DBSession) -> dict[str, Any]:
+    """
+    Get timeseries data for a simulation run.
+
+    Returns hourly energy consumption, zone temperatures, and heating/cooling loads.
+    """
+    # Verify run exists and is completed
+    run = db.get(Run, run_id)
+    if not run:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Run not found")
+
+    if run.status != "completed":
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail=f"Run status is '{run.status}', timeseries only available for completed runs",
+        )
+
+    # Find SQL artifact for this run
+    query = select(Artifact).where(and_(Artifact.run_id == str(run_id), Artifact.kind == "sql"))
+    artifact = db.exec(query).first()
+
+    if not artifact:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail="SQL artifact not found for this run",
+        )
+
+    sql_path = get_settings().artifacts_base_path / artifact.path
+    if not sql_path.exists():
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail=f"SQL file not found on disk: {sql_path}",
+        )
+
+    # Parse timeseries data
+    try:
+        # Import here to avoid circular dependency
+        from simulator.parsing import parse_timeseries_from_sql
+
+        timeseries_data = parse_timeseries_from_sql(sql_path)
+
+        if not timeseries_data:
+            raise HTTPException(
+                status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
+                detail="Failed to parse timeseries data from SQL file",
+            )
+
+        logger.info(
+            "timeseries_retrieved",
+            run_id=str(run_id),
+            data_points=len(timeseries_data.get("energy_consumption", [])),
+        )
+
+        return timeseries_data
+
+    except Exception as e:
+        logger.error("timeseries_retrieval_failed", run_id=str(run_id), error=str(e), exc_info=True)
+        raise HTTPException(
+            status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
+            detail=f"Error retrieving timeseries data: {e}",
+        ) from e

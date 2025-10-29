@@ -1,0 +1,501 @@
+"""Unified simulation page showing the complete workflow on a single page."""
+
+import time
+from typing import Any
+
+import pandas as pd
+import plotly.express as px
+import plotly.graph_objects as go
+import streamlit as st
+
+from ui.client import APIClient
+
+"""Render the unified simulation page with Parameters → Engine → Results → Export."""
+st.title("🔬 EnergyPlus Simulation Platform")
+st.markdown("Complete workflow from parameter selection to results visualization")
+
+# Initialize API client
+client = APIClient()
+
+# Check API health
+try:
+    health = client.health_check()
+    if health.get("status") != "healthy":
+        st.warning(f"⚠️ API status: {health.get('status')}")
+except Exception as e:
+    st.error(f"❌ Cannot connect to API: {e}")
+
+# Initialize session state
+if "active_run_id" not in st.session_state:
+    st.session_state["active_run_id"] = None
+if "polling_active" not in st.session_state:
+    st.session_state["polling_active"] = False
+
+# ========== SECTION 1: PARAMETERS ==========
+st.header("1️⃣ Parameters")
+with st.form("simulation_params"):
+    st.subheader("Weather & Location")
+
+    # Weather file selection
+    col_weather1, col_weather2 = st.columns([3, 1])
+
+    with col_weather1:
+        try:
+            weather_files = client.search_weather_files(limit=100)
+            weather_available = True
+        except Exception:
+            weather_available = False
+            weather_files = []
+
+        if weather_available and weather_files:
+            weather_options = {}
+            for wf in weather_files:
+                display_name = f"{wf['city']}, {wf['country']} ({wf['climate_zone']})"
+                weather_options[wf["id"]] = display_name
+
+            selected_weather = st.selectbox(
+                "Weather File",
+                options=list(weather_options.keys()),
+                format_func=lambda x: weather_options[x],
+                help="Select a weather file for the simulation",
+            )
+        else:
+            st.warning(
+                "⚠️ Weather service not available or no weather files found. "
+                "Make sure weather files are seeded."
+            )
+            selected_weather = None
+
+    with col_weather2:
+        st.markdown("**Climate Zone**")
+        st.info("5A")
+
+    st.divider()
+
+    st.subheader("Building Geometry")
+    col1, col2 = st.columns(2)
+
+    with col1:
+        floor_area = st.slider(
+            "Floor Area (m²)",
+            min_value=100.0,
+            max_value=5000.0,
+            value=1000.0,
+            step=100.0,
+        )
+
+        window_to_wall_ratio = st.slider(
+            "Window-to-Wall Ratio",
+            min_value=0.1,
+            max_value=0.9,
+            value=0.3,
+            step=0.05,
+        )
+
+    with col2:
+        aspect_ratio = st.slider(
+            "Aspect Ratio (Length/Width)",
+            min_value=1.0,
+            max_value=4.0,
+            value=1.5,
+            step=0.1,
+        )
+
+        orientation = st.slider(
+            "Orientation (degrees)",
+            min_value=0.0,
+            max_value=360.0,
+            value=0.0,
+            step=15.0,
+        )
+
+    st.divider()
+
+    st.subheader("Building Envelope")
+    col3, col4 = st.columns(2)
+
+    with col3:
+        wall_u_value = st.slider(
+            "Wall U-Value (W/m²K)",
+            min_value=0.1,
+            max_value=2.0,
+            value=0.5,
+            step=0.1,
+        )
+
+        roof_u_value = st.slider(
+            "Roof U-Value (W/m²K)",
+            min_value=0.1,
+            max_value=2.0,
+            value=0.3,
+            step=0.1,
+        )
+
+    with col4:
+        window_u_value = st.slider(
+            "Window U-Value (W/m²K)",
+            min_value=1.0,
+            max_value=5.0,
+            value=2.0,
+            step=0.2,
+        )
+
+        window_shgc = st.slider(
+            "Window SHGC",
+            min_value=0.2,
+            max_value=0.9,
+            value=0.4,
+            step=0.05,
+        )
+
+    st.divider()
+
+    st.subheader("HVAC Systems")
+    col5, col6 = st.columns(2)
+
+    with col5:
+        hvac_cop = st.slider(
+            "HVAC COP",
+            min_value=2.0,
+            max_value=5.0,
+            value=3.0,
+            step=0.1,
+        )
+
+    with col6:
+        ventilation_rate = st.slider(
+            "Ventilation Rate (L/s/person)",
+            min_value=5.0,
+            max_value=20.0,
+            value=10.0,
+            step=1.0,
+        )
+
+    # Submit button
+    submitted = st.form_submit_button("▶️ Run Simulation", type="primary")
+
+    if submitted:
+        if not selected_weather:
+            st.error("No weather file selected. Please ensure weather files are available.")
+            st.stop()
+
+        # Build params dictionary
+        params = {
+            "floor_area": floor_area,
+            "window_to_wall_ratio": window_to_wall_ratio,
+            "aspect_ratio": aspect_ratio,
+            "orientation": orientation,
+            "wall_u_value": wall_u_value,
+            "roof_u_value": roof_u_value,
+            "window_u_value": window_u_value,
+            "window_shgc": window_shgc,
+            "hvac_cop": hvac_cop,
+            "ventilation_rate": ventilation_rate,
+            "climate_zone": "5A",
+            "building_type": "office",
+            "weather_file_id": selected_weather,
+        }
+
+        try:
+            with st.spinner("Submitting simulation..."):
+                result = client.create_run(params)
+
+            st.success(f"✅ Simulation submitted! Run ID: {result['id']}")
+
+            # Store run ID and activate polling
+            st.session_state["active_run_id"] = result["id"]
+            st.session_state["polling_active"] = True
+
+            # Force immediate rerun to start polling
+            st.rerun()
+
+        except Exception as e:
+            st.error(f"Failed to submit simulation: {e}")
+
+# ========== SECTION 2: ENERGYPLUS ENGINE STATUS ==========
+if st.session_state["active_run_id"]:
+    st.header("2️⃣ EnergyPlus Engine")
+
+    run_id = st.session_state["active_run_id"]
+
+    try:
+        run = client.get_run(run_id)
+        status = run.get("status", "unknown")
+
+        # Status indicator
+        status_emojis = {
+            "completed": "🟢",
+            "running": "🔵",
+            "pending": "🟡",
+            "failed": "🔴",
+        }
+
+        st.subheader(f"{status_emojis.get(status, '⚪')} Status: {status.upper()}")
+
+        # Show runtime and metadata
+        col_status1, col_status2, col_status3 = st.columns(3)
+        with col_status1:
+            runtime = run.get("runtime_seconds", 0)
+            st.metric("Runtime", f"{runtime:.1f}s" if runtime else "0s")
+        with col_status2:
+            created = run.get("created_at", "N/A")
+            st.metric("Created", created[:19] if created != "N/A" else "N/A")
+        with col_status3:
+            user = run.get("user", "anonymous")
+            st.metric("User", user)
+
+        # Show parameters in expander
+        with st.expander("📋 View Simulation Parameters"):
+            st.json(run.get("params", {}))
+
+        # Auto-polling logic
+        if status in ["pending", "running"]:
+            with st.spinner(f"Simulation {status}... Checking status every 3 seconds"):
+                time.sleep(3)
+                st.rerun()
+
+        elif status == "failed":
+            st.error(f"❌ Simulation failed: {run.get('error_message', 'Unknown error')}")
+            st.session_state["polling_active"] = False
+
+        elif status == "completed":
+            st.success("✅ Simulation completed successfully!")
+            st.session_state["polling_active"] = False
+
+            # ========== SECTION 3: RESULTS ==========
+            st.header("3️⃣ Results")
+
+            # Overall metrics
+            metrics = run.get("metrics", {})
+            if metrics:
+                st.subheader("📊 Key Metrics")
+                col_m1, col_m2, col_m3 = st.columns(3)
+                with col_m1:
+                    st.metric(
+                        "Total EUI",
+                        f"{metrics.get('total_eui_kwh_m2_yr', 0):.1f}",
+                        delta=None,
+                        help="Energy Use Intensity (kWh/m²/yr)",
+                    )
+                with col_m2:
+                    st.metric(
+                        "Total Site Energy",
+                        f"{metrics.get('total_site_energy_kwh_yr', 0):,.0f}",
+                        delta=None,
+                        help="Annual site energy consumption (kWh/yr)",
+                    )
+                with col_m3:
+                    st.metric(
+                        "Floor Area",
+                        f"{metrics.get('floor_area_m2', 0):,.0f}",
+                        delta=None,
+                        help="Total building floor area (m²)",
+                    )
+
+            st.divider()
+
+            # Zone performance
+            try:
+                zones = client.get_zone_results(run_id)
+                if zones:
+                    st.subheader("🏢 Zone Performance")
+
+                    # Create zone dataframe
+                    zone_df = pd.DataFrame(
+                        [
+                            {
+                                "Zone": z.get("zone_name", "Unknown"),
+                                "Type": z.get("zone_type", "unknown"),
+                                "Peak Heating (kW)": z.get("peak_heat", 0) / 1000,
+                                "Peak Cooling (kW)": z.get("peak_cool", 0) / 1000,
+                                "EUI (kWh/m²/yr)": z.get("eui", 0),
+                            }
+                            for z in zones
+                        ]
+                    )
+
+                    st.dataframe(zone_df, use_container_width=True)
+
+                    # Peak loads chart
+                    col_chart1, col_chart2 = st.columns(2)
+
+                    with col_chart1:
+                        st.write("**Peak Loads Comparison**")
+                        fig_peaks = go.Figure()
+                        fig_peaks.add_trace(
+                            go.Bar(
+                                name="Peak Heating",
+                                x=zone_df["Zone"],
+                                y=zone_df["Peak Heating (kW)"],
+                                marker_color="indianred",
+                            )
+                        )
+                        fig_peaks.add_trace(
+                            go.Bar(
+                                name="Peak Cooling",
+                                x=zone_df["Zone"],
+                                y=zone_df["Peak Cooling (kW)"],
+                                marker_color="lightblue",
+                            )
+                        )
+                        fig_peaks.update_layout(
+                            barmode="group",
+                            yaxis_title="Peak Load (kW)",
+                            xaxis_title="Zone",
+                            height=350,
+                        )
+                        st.plotly_chart(fig_peaks, use_container_width=True)
+
+                    with col_chart2:
+                        st.write("**Energy Use Intensity by Zone**")
+                        fig_eui = px.bar(
+                            zone_df,
+                            x="Zone",
+                            y="EUI (kWh/m²/yr)",
+                            color="Type",
+                            height=350,
+                        )
+                        st.plotly_chart(fig_eui, use_container_width=True)
+
+            except Exception as e:
+                st.warning(f"Could not load zone results: {e}")
+
+            st.divider()
+
+            # Timeseries charts
+            st.subheader("📈 Timeseries Analysis")
+
+            try:
+                with st.spinner("Loading timeseries data..."):
+                    timeseries = client.get_timeseries(run_id)
+
+                if timeseries and timeseries.get("timestamps"):
+                    # Energy consumption chart
+                    st.write("**Hourly Energy Consumption**")
+                    energy_df = pd.DataFrame(
+                        {
+                            "Timestamp": timeseries.get("timestamps", []),
+                            "Energy (kWh)": timeseries.get("energy_consumption", []),
+                        }
+                    )
+                    fig_energy = px.line(
+                        energy_df,
+                        x="Timestamp",
+                        y="Energy (kWh)",
+                        title="Hourly Energy Consumption",
+                    )
+                    fig_energy.update_xaxes(tickangle=45)
+                    st.plotly_chart(fig_energy, use_container_width=True)
+
+                    # Zone temperatures
+                    zone_temps = timeseries.get("zone_temperatures", {})
+                    if zone_temps:
+                        st.write("**Zone Temperatures Over Time**")
+                        temp_data: dict[str, Any] = {"Timestamp": timeseries["timestamps"]}
+                        for zone_name, temps in zone_temps.items():
+                            temp_data[zone_name] = temps
+
+                        temp_df = pd.DataFrame(temp_data)
+                        fig_temp = px.line(
+                            temp_df,
+                            x="Timestamp",
+                            y=[col for col in temp_df.columns if col != "Timestamp"],
+                            title="Zone Air Temperatures",
+                            labels={"value": "Temperature (°C)", "variable": "Zone"},
+                        )
+                        fig_temp.update_xaxes(tickangle=45)
+                        st.plotly_chart(fig_temp, use_container_width=True)
+
+                    # Heating and cooling loads
+                    heating_loads = timeseries.get("heating_loads", {})
+                    cooling_loads = timeseries.get("cooling_loads", {})
+
+                    if heating_loads or cooling_loads:
+                        col_load1, col_load2 = st.columns(2)
+
+                        with col_load1:
+                            if heating_loads:
+                                st.write("**Heating Loads Over Time**")
+                                heat_data: dict[str, Any] = {"Timestamp": timeseries["timestamps"]}
+                                for zone_name, loads in heating_loads.items():
+                                    heat_data[zone_name] = loads
+
+                                heat_df = pd.DataFrame(heat_data)
+                                fig_heat = px.line(
+                                    heat_df,
+                                    x="Timestamp",
+                                    y=[col for col in heat_df.columns if col != "Timestamp"],
+                                    title="Heating Loads by Zone",
+                                    labels={"value": "Load (W)", "variable": "Zone"},
+                                )
+                                fig_heat.update_xaxes(tickangle=45)
+                                st.plotly_chart(fig_heat, use_container_width=True)
+
+                        with col_load2:
+                            if cooling_loads:
+                                st.write("**Cooling Loads Over Time**")
+                                cool_data: dict[str, Any] = {"Timestamp": timeseries["timestamps"]}
+                                for zone_name, loads in cooling_loads.items():
+                                    cool_data[zone_name] = loads
+
+                                cool_df = pd.DataFrame(cool_data)
+                                fig_cool = px.line(
+                                    cool_df,
+                                    x="Timestamp",
+                                    y=[col for col in cool_df.columns if col != "Timestamp"],
+                                    title="Cooling Loads by Zone",
+                                    labels={"value": "Load (W)", "variable": "Zone"},
+                                )
+                                fig_cool.update_xaxes(tickangle=45)
+                                st.plotly_chart(fig_cool, use_container_width=True)
+
+                else:
+                    st.info(
+                        "ℹ️ No timeseries data available. "
+                        "This may occur with mock simulations or if SQL output is unavailable."
+                    )
+
+            except Exception as e:
+                st.warning(f"Could not load timeseries data: {e}")
+
+            st.divider()
+
+            # ========== SECTION 4: IDF EXPORT ==========
+            st.header("4️⃣ IDF Export")
+
+            try:
+                artifacts = client.list_artifacts(run_id)
+                if artifacts:
+                    st.subheader("📦 Available Artifacts")
+
+                    # Show artifacts in a table-like format
+                    for artifact in artifacts:
+                        col_a, col_b, col_c, col_d = st.columns([3, 1, 1, 1])
+                        with col_a:
+                            icon = "📄" if artifact["kind"] == "idf" else "📊"
+                            st.text(f"{icon} {artifact['filename']}")
+                        with col_b:
+                            st.text(artifact["kind"].upper())
+                        with col_c:
+                            st.text(f"{artifact['size_bytes'] / 1024:.1f} KB")
+                        with col_d:
+                            download_url = client.download_artifact_url(artifact["id"])
+                            st.markdown(f"[⬇️ Download]({download_url})")
+
+                    # Highlight IDF specifically
+                    idf_artifacts = [a for a in artifacts if a["kind"] == "idf"]
+                    if idf_artifacts:
+                        st.success(
+                            f"✅ IDF file available: {idf_artifacts[0]['filename']} "
+                            f"({idf_artifacts[0]['size_bytes'] / 1024:.1f} KB)"
+                        )
+
+                else:
+                    st.info("No artifacts available yet")
+
+            except Exception as e:
+                st.warning(f"Could not load artifacts: {e}")
+
+    except Exception as e:
+        st.error(f"Failed to load run status: {e}")
+        st.session_state["polling_active"] = False
