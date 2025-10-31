@@ -30,11 +30,12 @@ def test_create_run():
             "window_shgc": 0.4,
             "hvac_cop": 3.0,
             "ventilation_rate": 10.0,
+            "weather_file_id": str(uuid4()),
         }
     }
 
     response = client.post("/runs", json=params)
-    assert response.status_code == 201
+    assert response.status_code == 201, response.json()
     data = response.json()
     assert "id" in data
     assert data["status"] == "pending"

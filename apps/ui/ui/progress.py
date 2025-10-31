@@ -51,7 +51,8 @@ def poll_simulation_progress(
             pct = current / total if total > 0 else 0
             if progress_bar:
                 progress_bar.progress(min(max(pct, 0.0), 1.0))
-            status_placeholder.text(f"{int(current)}% - {message}")
+            # Message already includes progress info for multi-environment tracking
+            status_placeholder.text(message or f"Progress: {int(current)}%")
 
             # Check for terminal states
             if state in {"COMPLETED", "FAILED", "SUCCESS"}:

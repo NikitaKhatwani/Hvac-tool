@@ -98,7 +98,7 @@ def render_browse_tab(client: APIClient) -> None:
     # Display the table
     st.dataframe(
         df,
-        use_container_width=True,
+        width="stretch",
         height=400,
         hide_index=True,
     )
