@@ -5,12 +5,12 @@ import plotly.express as px
 import plotly.graph_objects as go
 import streamlit as st
 
-from ui.client import APIClient
+from ui.client import get_client
 
 """Render the results visualization page."""
 st.title("📊 Simulation Results")
 
-client = APIClient()
+client = get_client()
 
 # Run ID input
 run_id = st.text_input(
@@ -168,6 +168,7 @@ try:
     st.subheader("📦 Artifacts")
     try:
         artifacts = client.list_artifacts(run_id)
+        artifact_cache = st.session_state.setdefault("artifact_cache", {})
         if artifacts:
             for artifact in artifacts:
                 col_a, col_b, col_c = st.columns([3, 1, 1])
@@ -176,8 +177,21 @@ try:
                 with col_b:
                     st.text(f"{artifact['size_bytes'] / 1024:.1f} KB")
                 with col_c:
-                    download_url = client.download_artifact_url(artifact["id"])
-                    st.markdown(f"[⬇️ Download]({download_url})")
+                    data = artifact_cache.get(artifact["id"])
+                    if data is None:
+                        try:
+                            data = client.download_artifact_bytes(artifact["id"])
+                            artifact_cache[artifact["id"]] = data
+                        except Exception as download_err:
+                            st.error(f"Download failed: {download_err}")
+                            continue
+                    st.download_button(
+                        "⬇️ Download",
+                        data=data,
+                        file_name=artifact["filename"],
+                        mime="application/octet-stream",
+                        key=f"artifact-download-{artifact['id']}",
+                    )
         else:
             st.info("No artifacts available")
     except Exception as e:

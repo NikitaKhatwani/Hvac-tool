@@ -129,6 +129,12 @@ REST API with dependency injection, JWT auth stub, background task submission.
 - `GET /artifacts/{id}/idf` - Download IDF file
 - `GET /healthz` - Health check
 
+**Authentication:**
+- Enable JWT authentication by setting `AUTH_ENABLED=true` (or `auth_enabled = true` in the relevant env file).
+- Tokens must be signed with `jwt_secret` and include `sub`, `exp`, optional `roles` (e.g. `admin`), and `tenant` claims.
+- Non-admin users are scoped to their tenant for run-related resources (runs, artifacts, timeseries); administrators bypass scoping.
+- Weather files are deduplicated globally by SHA-256, while per-tenant associations capture which teams uploaded or rely on each file so multiple tenants can share the same asset without interfering with one another.
+
 #### `apps/worker` - Celery Worker
 
 Background task processor with beat scheduler.

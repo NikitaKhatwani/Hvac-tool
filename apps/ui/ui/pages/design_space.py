@@ -2,14 +2,14 @@
 
 import streamlit as st
 
-from ui.client import APIClient
+from ui.client import get_client
 
 """Render the design space exploration page."""
 st.title("🏗️ Design Space Explorer")
 st.markdown("Adjust building parameters and submit a simulation run.")
 
 # Initialize API client
-client = APIClient()
+client = get_client()
 
 # Check API health
 try:

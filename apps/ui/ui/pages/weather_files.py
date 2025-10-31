@@ -3,7 +3,7 @@
 import pandas as pd
 import streamlit as st
 
-from ui.client import APIClient
+from ui.client import APIClient, get_client
 
 
 def render_browse_tab(client: APIClient) -> None:
@@ -146,9 +146,28 @@ def render_browse_tab(client: APIClient) -> None:
                 st.session_state["selected_weather_id"] = weather_id
                 st.success("Weather file ID copied to session!")
 
-            # Download link
-            download_url = client.download_weather_file_url(weather_id)
-            st.markdown(f"[⬇️ Download EPW File]({download_url})")
+            weather_cache = st.session_state.setdefault("weather_file_cache", {})
+            data = weather_cache.get(weather_id)
+            if data is None:
+                try:
+                    data = client.download_weather_file_bytes(weather_id)
+                    weather_cache[weather_id] = data
+                except Exception as download_err:
+                    st.error(f"Download failed: {download_err}")
+                    data = None
+
+            if data:
+                file_name = (
+                    selected_location.get("filename")
+                    or f"{selected_location['city']}_{selected_location.get('wmo_station', 'weather')}.epw"
+                )
+                st.download_button(
+                    "⬇️ Download EPW File",
+                    data=data,
+                    file_name=file_name,
+                    mime="text/plain",
+                    key=f"weather-download-{weather_id}",
+                )
 
             # Use in simulation button
             if st.button("🏗️ Use in Simulation"):
@@ -321,7 +340,7 @@ def render_stats_tab(client: APIClient) -> None:
 st.title("🌦️ Weather Files Library")
 st.markdown("Browse, search, and upload weather files for simulations.")
 
-client = APIClient()
+client = get_client()
 
 # Create tabs for different functionality
 tab1, tab2, tab3 = st.tabs(["📚 Browse & Search", "📤 Upload Custom File", "📊 Statistics"])

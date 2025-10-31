@@ -12,10 +12,19 @@ settings = get_settings()
 class APIClient:
     """Client for EnergyPlus platform API."""
 
-    def __init__(self, base_url: str | None = None):
+    def __init__(self, base_url: str | None = None, token: str | None = None):
         """Initialize API client."""
         self.base_url = base_url or f"http://{settings.api_host}:{settings.api_port}"
         self.session = requests.Session()
+        if token:
+            self.set_token(token)
+
+    def set_token(self, token: str | None) -> None:
+        """Attach or clear bearer token for subsequent requests."""
+        if token:
+            self.session.headers["Authorization"] = f"Bearer {token}"
+        else:
+            self.session.headers.pop("Authorization", None)
 
     def health_check(self) -> dict[str, Any]:
         """Check API health."""
@@ -86,9 +95,14 @@ class APIClient:
         result: list[dict[str, Any]] = response.json()
         return result
 
-    def download_artifact_url(self, artifact_id: int) -> str:
-        """Get download URL for an artifact."""
-        return f"{self.base_url}/artifacts/{artifact_id}/download"
+    def download_artifact_bytes(self, artifact_id: int) -> bytes:
+        """Fetch artifact content with authorization headers applied."""
+        response = self.session.get(
+            f"{self.base_url}/artifacts/{artifact_id}/download",
+            stream=True,
+        )
+        response.raise_for_status()
+        return response.content
 
     # Weather file methods
     def search_weather_files(
@@ -149,6 +163,28 @@ class APIClient:
         result: list[str] = response.json()
         return result
 
-    def download_weather_file_url(self, weather_id: str) -> str:
-        """Get download URL for a weather file."""
-        return f"{self.base_url}/weather/{weather_id}/download"
+    def download_weather_file_bytes(self, weather_id: str) -> bytes:
+        """Fetch weather file content honoring authorization headers."""
+        response = self.session.get(
+            f"{self.base_url}/weather/{weather_id}/download",
+            stream=True,
+        )
+        response.raise_for_status()
+        return response.content
+
+
+def get_client() -> APIClient:
+    """Return an API client configured with the current Streamlit session token."""
+    try:
+        import streamlit as st
+    except ModuleNotFoundError as exc:  # pragma: no cover - only used inside Streamlit
+        raise RuntimeError("Streamlit is required to build the UI client") from exc
+
+    token = st.session_state.get("api_token")
+    client: APIClient | None = st.session_state.get("_api_client")
+    if client is None:
+        client = APIClient(token=token)
+        st.session_state["_api_client"] = client
+    else:
+        client.set_token(token)
+    return client

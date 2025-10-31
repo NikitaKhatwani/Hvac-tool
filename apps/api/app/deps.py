@@ -5,10 +5,11 @@ from typing import Annotated, Any, Protocol
 
 from celery import Celery
 from fastapi import Depends, HTTPException, status
-from fastapi.security import HTTPBearer
+from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 from redis import Redis
 from sqlmodel import Session
 
+from app.auth import InvalidTokenError, UserClaims, verify_token
 from core.config import Settings, get_settings
 from core.db import get_session
 
@@ -42,27 +43,31 @@ def get_celery_app() -> Celery:
 
 
 async def get_current_user(
-    token: Annotated[str | None, Depends(security)],
+    credentials: Annotated[HTTPAuthorizationCredentials | None, Depends(security)],
     settings: Annotated[Settings, Depends(get_settings)],
-) -> str | None:
-    """Get current user from JWT token (stub implementation)."""
+) -> UserClaims | None:
+    """Decode and validate JWT token to obtain user claims."""
     if not settings.auth_enabled:
         return None
 
-    if token is None:
+    if credentials is None:
         raise HTTPException(
             status_code=status.HTTP_401_UNAUTHORIZED,
             detail="Not authenticated",
         )
 
-    # TODO: Implement actual JWT validation
-    # For now, just return a placeholder
-    return "user@example.com"
+    try:
+        return verify_token(credentials.credentials, settings=settings)
+    except InvalidTokenError as exc:
+        raise HTTPException(
+            status_code=status.HTTP_401_UNAUTHORIZED,
+            detail="Invalid authentication credentials",
+        ) from exc
 
 
 # Type aliases for dependency injection
 DBSession = Annotated[Session, Depends(get_session)]
 RedisClient = Annotated[SupportsRedis, Depends(get_redis)]
 CeleryApp = Annotated[Celery, Depends(get_celery_app)]
-CurrentUser = Annotated[str | None, Depends(get_current_user)]
+CurrentUser = Annotated[UserClaims | None, Depends(get_current_user)]
 AppSettings = Annotated[Settings, Depends(get_settings)]

@@ -7,7 +7,7 @@ import plotly.express as px
 import plotly.graph_objects as go
 import streamlit as st
 
-from ui.client import APIClient
+from ui.client import get_client
 from ui.progress import poll_simulation_progress
 
 """Render the unified simulation page with Parameters → Engine → Results → Export."""
@@ -15,7 +15,7 @@ st.title("🔬 EnergyPlus Simulation Platform")
 st.markdown("Complete workflow from parameter selection to results visualization")
 
 # Initialize API client
-client = APIClient()
+client = get_client()
 
 # Check API health
 try:
@@ -467,10 +467,10 @@ if st.session_state["active_run_id"]:
 
             try:
                 artifacts = client.list_artifacts(run_id)
+                artifact_cache = st.session_state.setdefault("artifact_cache", {})
                 if artifacts:
                     st.subheader("📦 Available Artifacts")
 
-                    # Show artifacts in a table-like format
                     for artifact in artifacts:
                         col_a, col_b, col_c, col_d = st.columns([3, 1, 1, 1])
                         with col_a:
@@ -481,10 +481,23 @@ if st.session_state["active_run_id"]:
                         with col_c:
                             st.text(f"{artifact['size_bytes'] / 1024:.1f} KB")
                         with col_d:
-                            download_url = client.download_artifact_url(artifact["id"])
-                            st.markdown(f"[⬇️ Download]({download_url})")
+                            data = artifact_cache.get(artifact["id"])
+                            if data is None:
+                                try:
+                                    data = client.download_artifact_bytes(artifact["id"])
+                                    artifact_cache[artifact["id"]] = data
+                                except Exception as download_err:
+                                    st.error(f"Download failed: {download_err}")
+                                    data = None
+                            if data:
+                                st.download_button(
+                                    "⬇️ Download",
+                                    data=data,
+                                    file_name=artifact["filename"],
+                                    mime="application/octet-stream",
+                                    key=f"unified-download-{artifact['id']}",
+                                )
 
-                    # Highlight IDF specifically
                     idf_artifacts = [a for a in artifacts if a["kind"] == "idf"]
                     if idf_artifacts:
                         st.success(

@@ -6,14 +6,41 @@ from uuid import UUID
 from celery.result import AsyncResult
 from fastapi import APIRouter, HTTPException, status
 from sqlmodel import col, select
+from sqlmodel.sql.expression import SelectOfScalar
 
-from app.deps import CeleryApp, CurrentUser, DBSession
+from app.auth import UserClaims, user_has_run_access
+from app.deps import AppSettings, CeleryApp, CurrentUser, DBSession
 from core.dto import RunCreate, RunResponse
 from core.logging import get_logger
-from core.models import Run
+from core.models import Run, WeatherFile, WeatherFileAccess
 
 router = APIRouter()
 logger = get_logger(__name__)
+
+
+def _apply_run_scope(
+    query: SelectOfScalar[Run],
+    user: UserClaims | None,
+    settings: AppSettings,
+) -> SelectOfScalar[Run]:
+    """Apply user/tenant scoping to a runs query."""
+    if not settings.auth_enabled or user is None or user.is_admin():
+        return query
+
+    tenant_scope = user.tenant_scope
+    if tenant_scope:
+        return query.where(Run.tenant == tenant_scope)
+
+    return query.where(Run.user == user.user_id)
+
+
+def _ensure_run_access(run: Run, user: UserClaims | None, settings: AppSettings) -> None:
+    """Raise if the current user cannot access the run."""
+    if not user_has_run_access(user, run, settings=settings):
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="Not authorized to access this run",
+        )
 
 
 @router.post("", response_model=RunResponse, status_code=status.HTTP_201_CREATED)
@@ -22,12 +49,49 @@ async def create_run(
     db: DBSession,
     celery: CeleryApp,
     user: CurrentUser,
+    settings: AppSettings,
 ) -> Run:
     """Submit a new simulation run to the task queue."""
+    owner = user.user_id if user else run_data.user
+    tenant_scope = user.tenant_scope if user else run_data.tenant
+
+    weather_id = run_data.params.weather_file_id
+    weather = None
+    try:
+        weather_uuid = UUID(weather_id)
+        weather = db.get(WeatherFile, weather_uuid)
+    except ValueError:
+        weather = db.exec(select(WeatherFile).where(WeatherFile.wmo_station == weather_id)).first()
+
+    if not weather:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Weather file not found")
+
+    if settings.auth_enabled and user and not user.is_admin():
+        tenant_scope = user.tenant_scope
+        if tenant_scope is None:
+            raise HTTPException(
+                status_code=status.HTTP_403_FORBIDDEN,
+                detail="Not authorized to use selected weather file",
+            )
+
+        if weather.source != "seeded":
+            access = db.exec(
+                select(WeatherFileAccess).where(
+                    WeatherFileAccess.weather_file_id == weather.id,
+                    WeatherFileAccess.tenant == tenant_scope,
+                )
+            ).first()
+            if access is None:
+                raise HTTPException(
+                    status_code=status.HTTP_403_FORBIDDEN,
+                    detail="Not authorized to use selected weather file",
+                )
+
     # Create run record
     run = Run(
         status="pending",
-        user=user or run_data.user,
+        user=owner,
+        tenant=tenant_scope,
         params=run_data.params.model_dump(),
     )
 
@@ -56,11 +120,12 @@ async def create_run(
 
 
 @router.get("/{run_id}", response_model=RunResponse)
-async def get_run(run_id: UUID, db: DBSession) -> Run:
+async def get_run(run_id: UUID, db: DBSession, user: CurrentUser, settings: AppSettings) -> Run:
     """Get simulation run status and results."""
     run = db.get(Run, run_id)
     if not run:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Run not found")
+    _ensure_run_access(run, user, settings)
     return run
 
 
@@ -68,13 +133,13 @@ async def get_run(run_id: UUID, db: DBSession) -> Run:
 async def list_runs(
     db: DBSession,
     user: CurrentUser,
+    settings: AppSettings,
     skip: int = 0,
     limit: int = 100,
 ) -> list[Run]:
     """List all simulation runs with pagination."""
-    query = select(Run)
-    if user:
-        query = query.where(Run.user == user)
+    query: SelectOfScalar[Run] = select(Run)
+    query = _apply_run_scope(query, user, settings)
     query = query.offset(skip).limit(limit).order_by(col(Run.created_at).desc())
 
     runs = db.exec(query).all()
@@ -82,12 +147,24 @@ async def list_runs(
 
 
 @router.get("/{run_id}/progress")
-async def get_run_progress(run_id: UUID, celery: CeleryApp) -> dict[str, Any]:
+async def get_run_progress(
+    run_id: UUID,
+    celery: CeleryApp,
+    db: DBSession,
+    user: CurrentUser,
+    settings: AppSettings,
+) -> dict[str, Any]:
     """Get live progress of a running simulation.
 
     Since we set task_id = run_id when submitting the task,
     we can directly query Celery using the run_id.
     """
+    run = db.get(Run, run_id)
+    if not run:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Run not found")
+
+    _ensure_run_access(run, user, settings)
+
     # Get the task result using run_id (which is also the task_id)
     task: AsyncResult[str] = AsyncResult(str(run_id), app=celery)
 

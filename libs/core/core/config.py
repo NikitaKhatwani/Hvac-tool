@@ -43,7 +43,7 @@ class Settings(BaseSettings):
     )
     jwt_algorithm: str = Field(default="HS256", description="JWT algorithm")
     jwt_expire_minutes: int = Field(default=60 * 24, description="JWT expiration in minutes")
-    auth_enabled: bool = Field(default=False, description="Enable JWT authentication")
+    auth_enabled: bool = Field(default=True, description="Enable JWT authentication")
 
     # Celery
     celery_broker_url: str = Field(

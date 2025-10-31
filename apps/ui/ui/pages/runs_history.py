@@ -3,12 +3,12 @@
 import pandas as pd
 import streamlit as st
 
-from ui.client import APIClient
+from ui.client import get_client
 
 """Render the runs history page."""
 st.title("📜 Runs History")
 
-client = APIClient()
+client = get_client()
 
 # Filters
 col1, col2 = st.columns([3, 1])
@@ -102,11 +102,27 @@ try:
             # Download IDF button
             try:
                 artifacts = client.list_artifacts(selected_run_id)
+                artifact_cache = st.session_state.setdefault("artifact_cache", {})
                 idf_artifacts = [a for a in artifacts if a["kind"] == "idf"]
 
                 if idf_artifacts:
-                    download_url = client.download_artifact_url(idf_artifacts[0]["id"])
-                    st.markdown(f"[⬇️ Download IDF]({download_url})")
+                    artifact = idf_artifacts[0]
+                    data = artifact_cache.get(artifact["id"])
+                    if data is None:
+                        try:
+                            data = client.download_artifact_bytes(artifact["id"])
+                            artifact_cache[artifact["id"]] = data
+                        except Exception as download_err:
+                            st.error(f"Download failed: {download_err}")
+                            data = None
+                    if data:
+                        st.download_button(
+                            "⬇️ Download IDF",
+                            data=data,
+                            file_name=artifact["filename"],
+                            mime="application/octet-stream",
+                            key=f"run-history-idf-{artifact['id']}",
+                        )
                 else:
                     st.info("No IDF available")
 

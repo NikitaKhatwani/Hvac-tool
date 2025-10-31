@@ -6,7 +6,8 @@ from uuid import UUID
 from fastapi import APIRouter, HTTPException, status
 from sqlmodel import and_, select
 
-from app.deps import DBSession
+from app.auth import user_has_run_access
+from app.deps import AppSettings, CurrentUser, DBSession
 from core.config import get_settings
 from core.logging import get_logger
 from core.models import Artifact, Run
@@ -16,7 +17,12 @@ logger = get_logger(__name__)
 
 
 @router.get("/{run_id}")
-async def get_timeseries(run_id: UUID, db: DBSession) -> dict[str, Any]:
+async def get_timeseries(
+    run_id: UUID,
+    db: DBSession,
+    user: CurrentUser,
+    settings: AppSettings,
+) -> dict[str, Any]:
     """
     Get timeseries data for a simulation run.
 
@@ -27,6 +33,9 @@ async def get_timeseries(run_id: UUID, db: DBSession) -> dict[str, Any]:
     if not run:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Run not found")
 
+    if not user_has_run_access(user, run, settings=settings):
+        raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Not authorized")
+
     if run.status != "completed":
         raise HTTPException(
             status_code=status.HTTP_400_BAD_REQUEST,
@@ -34,7 +43,7 @@ async def get_timeseries(run_id: UUID, db: DBSession) -> dict[str, Any]:
         )
 
     # Find SQL artifact for this run
-    query = select(Artifact).where(and_(Artifact.run_id == str(run_id), Artifact.kind == "sql"))
+    query = select(Artifact).where(and_(Artifact.run_id == run_id, Artifact.kind == "sql"))
     artifact = db.exec(query).first()
 
     if not artifact:

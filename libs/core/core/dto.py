@@ -39,6 +39,7 @@ class RunCreate(BaseModel):
 
     params: SimulationParams
     user: str | None = None
+    tenant: str | None = None
 
 
 class RunResponse(BaseModel):
@@ -49,6 +50,7 @@ class RunResponse(BaseModel):
     created_at: datetime
     updated_at: datetime
     user: str | None
+    tenant: str | None
     params: dict[str, Any]
     metrics: dict[str, Any] | None
     error_message: str | None

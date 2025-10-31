@@ -26,6 +26,7 @@ class Run(SQLModel, table=True):
     created_at: datetime = Field(default_factory=utcnow, index=True)
     updated_at: datetime = Field(default_factory=utcnow)
     user: str | None = Field(default=None, index=True)
+    tenant: str | None = Field(default=None, index=True)
     params: dict[str, Any] = Field(default_factory=dict, sa_column=Column(JSON))
     metrics: dict[str, Any] | None = Field(default=None, sa_column=Column(JSON))
     error_message: str | None = Field(default=None)
@@ -88,3 +89,17 @@ class WeatherFile(SQLModel, table=True):
     epw_metadata: dict[str, Any] = Field(default_factory=dict, sa_column=Column(JSON))
     created_at: datetime = Field(default_factory=utcnow, index=True)
     updated_at: datetime = Field(default_factory=utcnow)
+    access_entries: list["WeatherFileAccess"] = Relationship(
+        back_populates="weather_file", cascade_delete=True
+    )
+
+
+class WeatherFileAccess(SQLModel, table=True):
+    """Association between tenants and weather files."""
+
+    __tablename__ = "weather_file_access"
+
+    weather_file_id: UUID = Field(foreign_key="weather_files.id", primary_key=True)
+    tenant: str = Field(primary_key=True)
+    created_at: datetime = Field(default_factory=utcnow)
+    weather_file: WeatherFile | None = Relationship(back_populates="access_entries")
