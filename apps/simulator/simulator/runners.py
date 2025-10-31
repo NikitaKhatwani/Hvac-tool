@@ -99,11 +99,6 @@ def run_simulation(
     logger.info("preparing_simulation", params=params, output_dir=output_dir)
 
     try:
-        # Check if EnergyPlus is available - if not, run mock simulation
-        if not is_energyplus_available(settings.energyplus_executable):
-            logger.warning("energyplus_not_found", executable=settings.energyplus_executable)
-            return run_mock_simulation(params, output_path)
-
         # For real EnergyPlus simulation, weather file is required
         weather_file_id = params.get("weather_file_id")
         if not weather_file_id:
