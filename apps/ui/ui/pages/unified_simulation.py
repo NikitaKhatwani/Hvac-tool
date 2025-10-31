@@ -251,7 +251,7 @@ if st.session_state["active_run_id"]:
         # Auto-polling logic with progress bar
         if status in ["pending", "running"]:
             st.info(f"Simulation {status}... Polling for updates")
-            progress = poll_simulation_progress(run_id, client, poll_interval=3.0)
+            progress = poll_simulation_progress(run_id, client, poll_interval=0.5)
 
             # Rerun to show updated status
             st.rerun()
@@ -316,7 +316,7 @@ if st.session_state["active_run_id"]:
                         ]
                     )
 
-                    st.dataframe(zone_df, use_container_width=True)
+                    st.dataframe(zone_df, width="stretch")
 
                     # Peak loads chart
                     col_chart1, col_chart2 = st.columns(2)

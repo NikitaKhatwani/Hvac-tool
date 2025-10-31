@@ -73,7 +73,7 @@ try:
         lambda col: [color_status(v) for v in col] if col.name == "Status" else ["" for _ in col],
         axis=0,
     )
-    st.dataframe(styled_df, use_container_width=True, height=400)
+    st.dataframe(styled_df, width="stretch", height=400)
 
     # Run details expander
     st.subheader("Run Details")

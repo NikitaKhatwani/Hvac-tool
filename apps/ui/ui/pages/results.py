@@ -69,17 +69,17 @@ try:
         with cols[0]:
             st.metric(
                 "Total EUI",
-                f"{metrics.get('total_eui', 0):.1f} kWh/m²/yr",
+                f"{metrics.get('total_eui_kwh_m2_yr', 0):.1f} kWh/m²/yr",
             )
         with cols[1]:
             st.metric(
                 "Total Site Energy",
-                f"{metrics.get('total_site_energy', 0):.0f} kWh/yr",
+                f"{metrics.get('total_site_energy_kwh_yr', 0):.0f} kWh/yr",
             )
         with cols[2]:
             st.metric(
                 "Floor Area",
-                f"{metrics.get('floor_area', 0):.0f} m²",
+                f"{metrics.get('floor_area_m2', 0):.0f} m²",
             )
 
     # Fetch and display zone results
@@ -104,7 +104,7 @@ try:
         )
 
         # Display table
-        st.dataframe(zone_df, use_container_width=True)
+        st.dataframe(zone_df, width="stretch")
 
         # Peak loads chart
         st.subheader("Peak Loads Comparison")

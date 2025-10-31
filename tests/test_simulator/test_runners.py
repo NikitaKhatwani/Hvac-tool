@@ -2,6 +2,7 @@
 
 import tempfile
 from pathlib import Path
+from unittest.mock import patch
 
 from simulator.runners import run_simulation
 
@@ -19,7 +20,9 @@ def test_run_mock_simulation():
     }
 
     with tempfile.TemporaryDirectory() as tmpdir:
-        result = run_simulation(params, tmpdir)
+        # Mock EnergyPlus unavailability to force mock simulation
+        with patch("simulator.runners.is_energyplus_available", return_value=False):
+            result = run_simulation(params, tmpdir)
 
         # Check result structure
         assert result["status"] == "completed"
@@ -28,17 +31,16 @@ def test_run_mock_simulation():
         assert "zones" in result
 
         # Check metrics
-        assert result["metrics"]["total_eui"] > 0
-        assert result["metrics"]["floor_area"] == 1000.0
+        assert result["metrics"]["total_eui_kwh_m2_yr"] > 0
+        assert result["metrics"]["floor_area_m2"] == 1000.0
 
         # Check zones
         assert len(result["zones"]) == 2
         zone_types = {z["zone_type"] for z in result["zones"]}
         assert zone_types == {"core", "perimeter"}
 
-        # Check artifacts were created
+        # Check mock simulation artifacts (SQL only, no IDF in mock mode)
         output_path = Path(tmpdir)
-        assert (output_path / "in.idf").exists()
         assert (output_path / "eplusout.sql").exists()
 
 
@@ -55,11 +57,13 @@ def test_simulation_with_different_params():
     }
 
     with tempfile.TemporaryDirectory() as tmpdir:
-        result = run_simulation(params, tmpdir)
+        # Mock EnergyPlus unavailability to force mock simulation
+        with patch("simulator.runners.is_energyplus_available", return_value=False):
+            result = run_simulation(params, tmpdir)
 
         assert result["status"] == "completed"
-        assert result["metrics"]["floor_area"] == 2000.0
+        assert result["metrics"]["floor_area_m2"] == 2000.0
 
         # Better envelope and HVAC should result in lower EUI
         # (This is a simplistic test of the mock logic)
-        assert result["metrics"]["total_eui"] > 0
+        assert result["metrics"]["total_eui_kwh_m2_yr"] > 0

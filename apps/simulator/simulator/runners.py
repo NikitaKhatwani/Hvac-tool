@@ -4,7 +4,7 @@ import subprocess
 from collections.abc import Callable
 from datetime import UTC, datetime
 from pathlib import Path
-from typing import Any
+from typing import Any, TypedDict
 from uuid import UUID
 
 from sqlmodel import select
@@ -24,6 +24,14 @@ class SimulationError(Exception):
     """Raised when simulation fails."""
 
     pass
+
+
+class ProgressData(TypedDict):
+    """Progress tracking data for EnergyPlus simulation."""
+
+    current_env: int
+    last_reported_percent: float
+    last_reported_day_key: tuple[int, int] | None
 
 
 def resolve_weather_file(weather_file_id: str) -> Path:
@@ -91,7 +99,12 @@ def run_simulation(
     logger.info("preparing_simulation", params=params, output_dir=output_dir)
 
     try:
-        # Resolve weather file
+        # Check if EnergyPlus is available - if not, run mock simulation
+        if not is_energyplus_available(settings.energyplus_executable):
+            logger.warning("energyplus_not_found", executable=settings.energyplus_executable)
+            return run_mock_simulation(params, output_path)
+
+        # For real EnergyPlus simulation, weather file is required
         weather_file_id = params.get("weather_file_id")
         if not weather_file_id:
             raise SimulationError("weather_file_id parameter is required")
@@ -109,11 +122,6 @@ def run_simulation(
         idf_path = output_path / "in.idf"
         idf_path.write_text(idf_content)
         logger.info("idf_generated", path=str(idf_path))
-
-        # For demo purposes, create mock results if EnergyPlus not available
-        if not is_energyplus_available(settings.energyplus_executable):
-            logger.warning("energyplus_not_found", executable=settings.energyplus_executable)
-            return run_mock_simulation(params, output_path)
 
         # Run EnergyPlus with progress tracking
         result = run_energyplus(
@@ -192,59 +200,53 @@ def run_energyplus(
         state = api.state_manager.new_state()
 
         # Track progress via callbacks
-        progress_data = {
-            "warmup_complete": False,
-            "total_days": 365,  # Default, will be updated
-            "current_day": 0,
-            "current_hour": 0,
-            "last_reported_day": 0,
+        progress_data: ProgressData = {
+            "current_env": 0,
+            "last_reported_percent": 0.0,
+            "last_reported_day_key": None,
         }
 
-        def after_new_environment_warmup_complete(state_argument: int) -> int:
-            """Called when warmup is complete."""
-            progress_data["warmup_complete"] = True
+        def begin_new_environment(state_argument: int) -> int:  # noqa: ARG001
+            """Called at the beginning of each environment (run period, design day, etc.)."""
+            progress_data["current_env"] = api.exchange.current_environment_num(state)
+            env_num = progress_data["current_env"]
+            logger.info("environment_started", environment_num=env_num)
             if progress_callback:
-                progress_callback(10.0, "Warmup complete, starting simulation...")
+                progress_callback(0.0, f"Starting environment {env_num} (warmup)...")
             return 0
 
-        def progress_func(state_argument: int) -> int:
-            """Called at each timestep to track progress."""
-            if not progress_data["warmup_complete"]:
-                return 0
+        def official_progress_callback(state_argument: int) -> int:  # noqa: ARG001
+            """
+            Official EnergyPlus progress callback.
 
-            # Get current simulation time
-            day_of_sim = api.exchange.day_of_year(state)
-            hour = api.exchange.hour(state)
+            Called at the end of each day. We track progress by monitoring
+            the current day within the current environment.
+            """
+            env_num = api.exchange.current_environment_num(state)
+            day_of_year = api.exchange.day_of_year(state)
 
-            # Update progress data
-            progress_data["current_day"] = day_of_sim
-            progress_data["current_hour"] = hour
+            # Estimate progress based on day of year (assuming 365 days)
+            # Note: This is per-environment progress since we can't query total environments
+            percent = (day_of_year / 365.0) * 100.0
 
-            # Calculate percentage (10% for warmup, 90% for simulation)
-            if progress_data["total_days"] > 0:
-                sim_percent = (day_of_sim / progress_data["total_days"]) * 90.0
-                total_percent = 10.0 + sim_percent
-
-                # Report every 10 days to avoid too many updates
-                if (
-                    progress_callback
-                    and day_of_sim > 0
-                    and day_of_sim % 10 == 0
-                    and day_of_sim != progress_data["last_reported_day"]
-                ):
+            # Only report if day changed (avoid spam from multiple timesteps per day)
+            current_day_key = (env_num, day_of_year)
+            if current_day_key != progress_data.get("last_reported_day_key"):
+                if progress_callback:
                     progress_callback(
-                        total_percent,
-                        f"Simulating day {day_of_sim}/{progress_data['total_days']}, hour {hour}",
+                        percent,
+                        f"Environment {env_num}: Day {day_of_year} ({percent:.0f}%)",
                     )
-                    progress_data["last_reported_day"] = day_of_sim
+
+                progress_data["last_reported_day_key"] = current_day_key
+                progress_data["last_reported_percent"] = percent
+                logger.debug("progress_update", percent=percent, env=env_num, day=day_of_year)
 
             return 0
 
         # Register callbacks
-        api.runtime.callback_after_new_environment_warmup_complete(
-            state, after_new_environment_warmup_complete
-        )
-        api.runtime.callback_end_zone_timestep_after_zone_reporting(state, progress_func)
+        api.runtime.callback_begin_new_environment(state, begin_new_environment)
+        api.runtime.callback_progress(state, official_progress_callback)
 
         if progress_callback:
             progress_callback(5.0, "Starting EnergyPlus...")
