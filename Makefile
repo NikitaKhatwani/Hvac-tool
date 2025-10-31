@@ -81,4 +81,4 @@ run-sim:
 	@echo "Running example simulation..."
 	uv run python -m simulator run \
 		--params examples/sample_params.json \
-		--out ./artifacts/example-run
+		--out ./artifacts/runs/example-run

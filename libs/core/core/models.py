@@ -5,7 +5,7 @@ from typing import Any, Literal
 from uuid import UUID, uuid4
 
 from sqlalchemy import JSON, Column
-from sqlmodel import Field, SQLModel
+from sqlmodel import Field, Relationship, SQLModel
 
 # Artifact kind literals
 ArtifactKind = Literal["idf", "sql", "csv", "html", "log", "other"]
@@ -27,10 +27,11 @@ class Run(SQLModel, table=True):
     updated_at: datetime = Field(default_factory=utcnow)
     user: str | None = Field(default=None, index=True)
     params: dict[str, Any] = Field(default_factory=dict, sa_column=Column(JSON))
-    artifacts_path: str = Field(default="")
     metrics: dict[str, Any] | None = Field(default=None, sa_column=Column(JSON))
     error_message: str | None = Field(default=None)
     runtime_seconds: float | None = Field(default=None)
+    artifacts: list["Artifact"] = Relationship(back_populates="run", cascade_delete=True)
+    zone_results: list["ZoneResult"] = Relationship(back_populates="run", cascade_delete=True)
 
 
 class ZoneResult(SQLModel, table=True):
@@ -46,6 +47,7 @@ class ZoneResult(SQLModel, table=True):
     peak_cool: float = Field(default=0.0)  # W
     eui: float = Field(default=0.0)  # kWh/m²/yr
     demand_bins: dict[str, Any] = Field(default_factory=dict, sa_column=Column(JSON))
+    run: Run | None = Relationship(back_populates="zone_results")
 
 
 class Artifact(SQLModel, table=True):
@@ -61,6 +63,7 @@ class Artifact(SQLModel, table=True):
     sha256: str = Field(default="")
     size_bytes: int = Field(default=0)
     created_at: datetime = Field(default_factory=utcnow)
+    run: Run | None = Relationship(back_populates="artifacts")
 
 
 class WeatherFile(SQLModel, table=True):

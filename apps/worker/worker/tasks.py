@@ -56,8 +56,8 @@ def simulate_energyplus(self: DBTask, run_id: str, params: dict[str, Any]) -> di
             },
         )
 
-        # Prepare output directory
-        output_dir = get_settings().artifacts_base_path / f"{run_id}"
+        # Prepare output directory under artifacts/runs/{run_id}
+        output_dir = get_run_artifact_dir(run_id)
         output_dir.mkdir(parents=True, exist_ok=True)
 
         # Import simulator here to avoid circular dependencies
@@ -172,6 +172,11 @@ def store_zone_results(session: Any, run: Run, zones: list[dict[str, Any]]) -> N
     logger.info("zone_results_stored", run_id=str(run.id), count=len(zones))
 
 
+def get_run_artifact_dir(run_id: UUID | str) -> Path:
+    """Return filesystem path for a run's artifacts directory."""
+    return get_settings().artifacts_base_path / "runs" / str(run_id)
+
+
 @retry(stop=stop_after_attempt(3), wait=wait_exponential(multiplier=1, min=4, max=10))
 @app.task(name="worker.tasks.cleanup_old_runs")
 def cleanup_old_runs() -> dict[str, int]:
@@ -191,7 +196,7 @@ def cleanup_old_runs() -> dict[str, int]:
 
         for run in runs_to_delete:
             # Delete associated artifacts from disk
-            artifacts_path = Path(run.artifacts_path)
+            artifacts_path = get_run_artifact_dir(run.id)
             if artifacts_path.exists():
                 for file in artifacts_path.glob("**/*"):
                     if file.is_file():

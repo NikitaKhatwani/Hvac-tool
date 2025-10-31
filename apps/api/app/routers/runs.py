@@ -29,7 +29,6 @@ async def create_run(
         status="pending",
         user=user or run_data.user,
         params=run_data.params.model_dump(),
-        artifacts_path=f"./artifacts/{str(run_data.params)}",
     )
 
     db.add(run)

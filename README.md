@@ -142,7 +142,7 @@ Background task processor with beat scheduler.
 CLI and library for IDF templating, E+ invocation, result parsing.
 
 ```bash
-simulator run --params params.json --out ./artifacts/run-123/
+simulator run --params params.json --out ./artifacts/runs/run-123/
 ```
 
 **Features:**
@@ -173,7 +173,6 @@ class Run(SQLModel, table=True):
     created_at: datetime
     user: str | None
     params: dict  # JSON
-    artifacts_path: str
     metrics: dict | None  # JSON
 ```
 
