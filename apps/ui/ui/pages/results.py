@@ -95,9 +95,9 @@ try:
                 {
                     "Zone": z.get("zone_name", "Unknown"),
                     "Type": z.get("zone_type", "unknown"),
-                    "Peak Heating (kW)": z.get("peak_heat", 0) / 1000,
-                    "Peak Cooling (kW)": z.get("peak_cool", 0) / 1000,
-                    "EUI (kWh/m²/yr)": z.get("eui", 0),
+                    "Peak Heating (kW)": z.get("peak_heat_w", 0) / 1000,
+                    "Peak Cooling (kW)": z.get("peak_cool_w", 0) / 1000,
+                    "EUI (kWh/m²/yr)": z.get("eui_kwh_per_m2_per_year", 0),
                 }
                 for z in zones
             ]

@@ -158,9 +158,9 @@ def extract_zone_results(conn: sqlite3.Connection) -> list[dict[str, Any]]:
             zone_data = {
                 "zone_type": zone_type,
                 "zone_name": zone_name_str,
-                "peak_heat": 0.0,
-                "peak_cool": 0.0,
-                "eui": 0.0,
+                "peak_heat_w": 0.0,
+                "peak_cool_w": 0.0,
+                "eui_kwh_per_m2_per_year": 0.0,
                 "demand_bins": {},
             }
 
@@ -169,22 +169,22 @@ def extract_zone_results(conn: sqlite3.Connection) -> list[dict[str, Any]]:
             if not zone_cooling.empty:
                 user_load = zone_cooling[zone_cooling["ColumnName"] == "User Design Load"]
                 if not user_load.empty:
-                    zone_data["peak_cool"] = float(user_load["Value"].iloc[0])
+                    zone_data["peak_cool_w"] = float(user_load["Value"].iloc[0])
                 else:
                     calc_load = zone_cooling[zone_cooling["ColumnName"] == "Calculated Design Load"]
                     if not calc_load.empty:
-                        zone_data["peak_cool"] = float(calc_load["Value"].iloc[0])
+                        zone_data["peak_cool_w"] = float(calc_load["Value"].iloc[0])
 
             # Extract heating load (prefer User Design Load, fallback to Calculated)
             zone_heating = heating_df[heating_df["ZoneName"] == zone_name]
             if not zone_heating.empty:
                 user_load = zone_heating[zone_heating["ColumnName"] == "User Design Load"]
                 if not user_load.empty:
-                    zone_data["peak_heat"] = float(user_load["Value"].iloc[0])
+                    zone_data["peak_heat_w"] = float(user_load["Value"].iloc[0])
                 else:
                     calc_load = zone_heating[zone_heating["ColumnName"] == "Calculated Design Load"]
                     if not calc_load.empty:
-                        zone_data["peak_heat"] = float(calc_load["Value"].iloc[0])
+                        zone_data["peak_heat_w"] = float(calc_load["Value"].iloc[0])
 
             zones.append(zone_data)
 

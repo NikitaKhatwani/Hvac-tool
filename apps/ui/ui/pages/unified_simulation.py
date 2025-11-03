@@ -76,7 +76,7 @@ with st.form("simulation_params"):
     col1, col2 = st.columns(2)
 
     with col1:
-        floor_area = st.slider(
+        floor_area_m2 = st.slider(
             "Floor Area (m²)",
             min_value=100.0,
             max_value=5000.0,
@@ -101,7 +101,7 @@ with st.form("simulation_params"):
             step=0.1,
         )
 
-        orientation = st.slider(
+        orientation_deg = st.slider(
             "Orientation (degrees)",
             min_value=0.0,
             max_value=360.0,
@@ -115,7 +115,7 @@ with st.form("simulation_params"):
     col3, col4 = st.columns(2)
 
     with col3:
-        wall_u_value = st.slider(
+        wall_u_value_w_per_m2_k = st.slider(
             "Wall U-Value (W/m²K)",
             min_value=0.1,
             max_value=2.0,
@@ -123,7 +123,7 @@ with st.form("simulation_params"):
             step=0.1,
         )
 
-        roof_u_value = st.slider(
+        roof_u_value_w_per_m2_k = st.slider(
             "Roof U-Value (W/m²K)",
             min_value=0.1,
             max_value=2.0,
@@ -132,7 +132,7 @@ with st.form("simulation_params"):
         )
 
     with col4:
-        window_u_value = st.slider(
+        window_u_value_w_per_m2_k = st.slider(
             "Window U-Value (W/m²K)",
             min_value=1.0,
             max_value=5.0,
@@ -163,12 +163,12 @@ with st.form("simulation_params"):
         )
 
     with col6:
-        ventilation_rate = st.slider(
-            "Ventilation Rate (L/s/person)",
-            min_value=5.0,
-            max_value=20.0,
-            value=10.0,
-            step=1.0,
+        ventilation_rate_m3_per_s_per_person = st.slider(
+            "Ventilation Rate (m³/s/person)",
+            min_value=0.001,
+            max_value=0.02,
+            value=0.01,
+            step=0.001,
         )
 
     # Submit button
@@ -181,16 +181,16 @@ with st.form("simulation_params"):
 
         # Build params dictionary
         params = {
-            "floor_area": floor_area,
+            "floor_area_m2": floor_area_m2,
             "window_to_wall_ratio": window_to_wall_ratio,
             "aspect_ratio": aspect_ratio,
-            "orientation": orientation,
-            "wall_u_value": wall_u_value,
-            "roof_u_value": roof_u_value,
-            "window_u_value": window_u_value,
+            "orientation_deg": orientation_deg,
+            "wall_u_value_w_per_m2_k": wall_u_value_w_per_m2_k,
+            "roof_u_value_w_per_m2_k": roof_u_value_w_per_m2_k,
+            "window_u_value_w_per_m2_k": window_u_value_w_per_m2_k,
             "window_shgc": window_shgc,
             "hvac_cop": hvac_cop,
-            "ventilation_rate": ventilation_rate,
+            "ventilation_rate_m3_per_s_per_person": ventilation_rate_m3_per_s_per_person,
             "climate_zone": "5A",
             "building_type": "office",
             "weather_file_id": selected_weather,
@@ -308,9 +308,9 @@ if st.session_state["active_run_id"]:
                             {
                                 "Zone": z.get("zone_name", "Unknown"),
                                 "Type": z.get("zone_type", "unknown"),
-                                "Peak Heating (kW)": z.get("peak_heat", 0) / 1000,
-                                "Peak Cooling (kW)": z.get("peak_cool", 0) / 1000,
-                                "EUI (kWh/m²/yr)": z.get("eui", 0),
+                                "Peak Heating (kW)": z.get("peak_heat_w", 0) / 1000,
+                                "Peak Cooling (kW)": z.get("peak_cool_w", 0) / 1000,
+                                "EUI (kWh/m²/yr)": z.get("eui_kwh_per_m2_per_year", 0),
                             }
                             for z in zones
                         ]

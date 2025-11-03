@@ -189,9 +189,9 @@ Per-zone thermal performance metrics.
 class ZoneResult(SQLModel, table=True):
     run_id: UUID
     zone_type: str  # core, perimeter
-    peak_heat: float  # W
-    peak_cool: float  # W
-    eui: float  # kWh/m²/yr
+    peak_heat_w: float  # W
+    peak_cool_w: float  # W
+    eui_kwh_per_m2_per_year: float  # kWh/m²/yr
     demand_bins: dict  # JSON histogram
 ```
 

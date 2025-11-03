@@ -87,8 +87,8 @@ def render_browse_tab(client: APIClient) -> None:
                 "Climate Zone": r["climate_zone"],
                 "WMO Station": r.get("wmo_station", "N/A"),
                 "Source": r["source"],
-                "Latitude": round(r["latitude"], 2),
-                "Longitude": round(r["longitude"], 2),
+                "Latitude (°)": round(r["latitude_deg"], 2),
+                "Longitude (°)": round(r["longitude_deg"], 2),
                 "ID": r["id"],
             }
             for r in results
@@ -126,9 +126,9 @@ def render_browse_tab(client: APIClient) -> None:
                 "Country": selected_location["country"],
                 "Climate Zone (ASHRAE)": selected_location["climate_zone"],
                 "WMO Station": selected_location.get("wmo_station", "N/A"),
-                "Latitude": selected_location["latitude"],
-                "Longitude": selected_location["longitude"],
-                "Elevation (m)": selected_location.get("elevation", "N/A"),
+                "Latitude (°)": selected_location["latitude_deg"],
+                "Longitude (°)": selected_location["longitude_deg"],
+                "Elevation (m)": selected_location.get("elevation_m", "N/A"),
                 "Source": selected_location["source"],
                 "File Size": f"{selected_location['file_size_bytes'] / 1024:.1f} KB",
             }
@@ -228,7 +228,9 @@ def render_upload_tab(client: APIClient) -> None:
                         st.text(f"City: {result['city']}")
                         st.text(f"Country: {result['country']}")
                         st.text(f"Climate Zone: {result['climate_zone']}")
-                        st.text(f"Coordinates: ({result['latitude']}, {result['longitude']})")
+                        st.text(
+                            f"Coordinates: ({result['latitude_deg']}, {result['longitude_deg']})"
+                        )
 
                     with col_up2:
                         st.markdown("**File Details**")

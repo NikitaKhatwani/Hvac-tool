@@ -53,7 +53,7 @@ All services depend on `libs/core` for shared domain models and configuration.
 - Stores JSON params (building geometry, envelope, HVAC) and metrics
 
 **ZoneResult** (`libs/core/core/models.py:33-46`)
-- Per-zone thermal performance (peak_heat, peak_cool, eui, demand_bins)
+- Per-zone thermal performance (peak_heat_w, peak_cool_w, eui_kwh_per_m2_per_year, demand_bins)
 - Foreign key to Run
 - Zone types: `core`, `perimeter`
 

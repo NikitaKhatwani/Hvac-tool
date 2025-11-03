@@ -161,9 +161,9 @@ def store_zone_results(session: Any, run: Run, zones: list[dict[str, Any]]) -> N
             run_id=run.id,
             zone_type=zone_data.get("zone_type", "unknown"),
             zone_name=zone_data.get("zone_name", ""),
-            peak_heat=zone_data.get("peak_heat", 0.0),
-            peak_cool=zone_data.get("peak_cool", 0.0),
-            eui=zone_data.get("eui", 0.0),
+            peak_heat_w=zone_data.get("peak_heat_w", 0.0),
+            peak_cool_w=zone_data.get("peak_cool_w", 0.0),
+            eui_kwh_per_m2_per_year=zone_data.get("eui_kwh_per_m2_per_year", 0.0),
             demand_bins=zone_data.get("demand_bins", {}),
         )
         session.add(zone_result)

@@ -22,9 +22,9 @@ def ensure_weather_file() -> str:
             state="TS",
             country="Test Country",
             climate_zone="1A",
-            latitude=0.0,
-            longitude=0.0,
-            elevation=0.0,
+            latitude_deg=0.0,
+            longitude_deg=0.0,
+            elevation_m=0.0,
             wmo_station="TEST123",
             source="uploaded",
             file_path="weather/test.epw",
@@ -50,16 +50,16 @@ def test_create_run():
 
     params = {
         "params": {
-            "floor_area": 1000.0,
+            "floor_area_m2": 1000.0,
             "window_to_wall_ratio": 0.3,
             "aspect_ratio": 1.5,
-            "orientation": 0.0,
-            "wall_u_value": 0.5,
-            "roof_u_value": 0.3,
-            "window_u_value": 2.0,
+            "orientation_deg": 0.0,
+            "wall_u_value_w_per_m2_k": 0.5,
+            "roof_u_value_w_per_m2_k": 0.3,
+            "window_u_value_w_per_m2_k": 2.0,
             "window_shgc": 0.4,
             "hvac_cop": 3.0,
-            "ventilation_rate": 10.0,
+            "ventilation_rate_m3_per_s_per_person": 0.01,
             "weather_file_id": weather_id,
         }
     }

@@ -11,20 +11,22 @@ class SimulationParams(BaseModel):
     """Parameters for an EnergyPlus simulation run."""
 
     # Building geometry
-    floor_area: float = Field(gt=0, description="Floor area in m²")
+    floor_area_m2: float = Field(gt=0, description="Floor area in m²")
     window_to_wall_ratio: float = Field(ge=0, le=1, description="Window-to-wall ratio (0-1)")
     aspect_ratio: float = Field(gt=0, description="Length/width ratio")
-    orientation: float = Field(ge=0, lt=360, description="Building orientation in degrees")
+    orientation_deg: float = Field(ge=0, lt=360, description="Building orientation in degrees")
 
     # Envelope
-    wall_u_value: float = Field(gt=0, description="Wall U-value in W/m²K")
-    roof_u_value: float = Field(gt=0, description="Roof U-value in W/m²K")
-    window_u_value: float = Field(gt=0, description="Window U-value in W/m²K")
+    wall_u_value_w_per_m2_k: float = Field(gt=0, description="Wall U-value in W/m²K")
+    roof_u_value_w_per_m2_k: float = Field(gt=0, description="Roof U-value in W/m²K")
+    window_u_value_w_per_m2_k: float = Field(gt=0, description="Window U-value in W/m²K")
     window_shgc: float = Field(ge=0, le=1, description="Solar heat gain coefficient")
 
     # Systems
     hvac_cop: float = Field(gt=0, description="HVAC coefficient of performance")
-    ventilation_rate: float = Field(ge=0, description="Ventilation rate in L/s/person")
+    ventilation_rate_m3_per_s_per_person: float = Field(
+        ge=0, description="Ventilation rate in m³/s/person"
+    )
 
     # Weather
     weather_file_id: str = Field(description="Weather file ID (UUID or WMO station code)")
@@ -63,9 +65,9 @@ class ZoneResultResponse(BaseModel):
     run_id: UUID
     zone_type: str
     zone_name: str
-    peak_heat: float
-    peak_cool: float
-    eui: float
+    peak_heat_w: float
+    peak_cool_w: float
+    eui_kwh_per_m2_per_year: float
     demand_bins: dict[str, Any]
 
 

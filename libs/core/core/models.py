@@ -44,9 +44,9 @@ class ZoneResult(SQLModel, table=True):
     run_id: UUID = Field(foreign_key="runs.id", index=True)
     zone_type: str = Field(index=True)  # core, perimeter
     zone_name: str = Field(default="")
-    peak_heat: float = Field(default=0.0)  # W
-    peak_cool: float = Field(default=0.0)  # W
-    eui: float = Field(default=0.0)  # kWh/m²/yr
+    peak_heat_w: float = Field(default=0.0)  # W
+    peak_cool_w: float = Field(default=0.0)  # W
+    eui_kwh_per_m2_per_year: float = Field(default=0.0)  # kWh/m²/yr
     demand_bins: dict[str, Any] = Field(default_factory=dict, sa_column=Column(JSON))
     run: Run | None = Relationship(back_populates="zone_results")
 
@@ -78,9 +78,9 @@ class WeatherFile(SQLModel, table=True):
     state: str | None = Field(default=None)
     country: str = Field(index=True)
     climate_zone: str = Field(index=True)  # "5A"
-    latitude: float = Field(default=0.0)
-    longitude: float = Field(default=0.0)
-    elevation: float | None = Field(default=None)  # meters
+    latitude_deg: float = Field(default=0.0)
+    longitude_deg: float = Field(default=0.0)
+    elevation_m: float | None = Field(default=None)  # meters
     wmo_station: str | None = Field(default=None, index=True)  # WMO station ID
     source: str = Field(default="seeded")  # seeded, custom, uploaded
     file_path: str = Field(default="")

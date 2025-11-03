@@ -18,16 +18,19 @@ def run_mock_simulation(params: dict[str, Any], output_path: Path) -> dict[str, 
     logger.info("running_mock_simulation")
 
     # Extract key parameters with defaults
-    floor_area = params.get("floor_area", 1000.0)
+    floor_area_m2 = params.get("floor_area_m2", 1000.0)
     wwr = params.get("window_to_wall_ratio", 0.3)
-    wall_u = params.get("wall_u_value", 0.5)
-    window_u = params.get("window_u_value", 2.0)
+    wall_u = params.get("wall_u_value_w_per_m2_k", 0.5)
+    window_u = params.get("window_u_value_w_per_m2_k", 2.0)
+    ventilation_rate = params.get("ventilation_rate_m3_per_s_per_person", 0.01)
     hvac_cop = params.get("hvac_cop", 3.0)
 
     # Calculate mock metrics (simple heuristics)
     # Lower U-values and better COP = lower EUI
     eui_base = 150.0
-    eui_adjustment = (wall_u * 20) + (window_u * 10) + (wwr * 50) - (hvac_cop * 10)
+    eui_adjustment = (
+        (wall_u * 20) + (window_u * 10) + (wwr * 50) - (hvac_cop * 10) + (ventilation_rate * 500)
+    )
     total_eui = max(50.0, eui_base + eui_adjustment)
 
     # Mock zone results
@@ -35,9 +38,9 @@ def run_mock_simulation(params: dict[str, Any], output_path: Path) -> dict[str, 
         {
             "zone_type": "core",
             "zone_name": "CoreZone",
-            "peak_heat": floor_area * 0.4 * 30.0,  # W
-            "peak_cool": floor_area * 0.4 * 50.0,  # W
-            "eui": total_eui * 0.9,  # kWh/m²/yr
+            "peak_heat_w": floor_area_m2 * 0.4 * 30.0,  # W
+            "peak_cool_w": floor_area_m2 * 0.4 * 50.0,  # W
+            "eui_kwh_per_m2_per_year": total_eui * 0.9,
             "demand_bins": {
                 "0-10W": 2000,
                 "10-20W": 1500,
@@ -49,9 +52,9 @@ def run_mock_simulation(params: dict[str, Any], output_path: Path) -> dict[str, 
         {
             "zone_type": "perimeter",
             "zone_name": "PerimeterZone",
-            "peak_heat": floor_area * 0.6 * 40.0,  # W
-            "peak_cool": floor_area * 0.6 * 60.0,  # W
-            "eui": total_eui * 1.1,  # kWh/m²/yr
+            "peak_heat_w": floor_area_m2 * 0.6 * 40.0,  # W
+            "peak_cool_w": floor_area_m2 * 0.6 * 60.0,  # W
+            "eui_kwh_per_m2_per_year": total_eui * 1.1,
             "demand_bins": {
                 "0-10W": 1800,
                 "10-20W": 1600,
@@ -138,8 +141,8 @@ INSERT INTO ReportDataDictionary VALUES (3, 0, NULL, NULL, 'Zone Timestep', 'Per
         "runtime_seconds": 2.5,
         "metrics": {
             "total_eui_kwh_m2_yr": total_eui,
-            "total_site_energy_kwh_yr": total_eui * floor_area,
-            "floor_area_m2": floor_area,
+            "total_site_energy_kwh_yr": total_eui * floor_area_m2,
+            "floor_area_m2": floor_area_m2,
         },
         "zones": zones,
     }
@@ -148,13 +151,14 @@ INSERT INTO ReportDataDictionary VALUES (3, 0, NULL, NULL, 'Zone Timestep', 'Per
 def test_run_mock_simulation():
     """Test mock simulation (no EnergyPlus required)."""
     params = {
-        "floor_area": 1000.0,
+        "floor_area_m2": 1000.0,
         "window_to_wall_ratio": 0.3,
-        "wall_u_value": 0.5,
-        "window_u_value": 2.0,
+        "wall_u_value_w_per_m2_k": 0.5,
+        "window_u_value_w_per_m2_k": 2.0,
         "window_shgc": 0.4,
         "hvac_cop": 3.0,
-        "orientation": 0.0,
+        "ventilation_rate_m3_per_s_per_person": 0.01,
+        "orientation_deg": 0.0,
         "weather_file_id": str(uuid4()),
     }
 
@@ -186,13 +190,14 @@ def test_run_mock_simulation():
 def test_simulation_with_different_params():
     """Test simulation with different parameter values."""
     params = {
-        "floor_area": 2000.0,
+        "floor_area_m2": 2000.0,
         "window_to_wall_ratio": 0.5,
-        "wall_u_value": 0.3,
-        "window_u_value": 1.5,
+        "wall_u_value_w_per_m2_k": 0.3,
+        "window_u_value_w_per_m2_k": 1.5,
         "window_shgc": 0.3,
         "hvac_cop": 4.0,
-        "orientation": 90.0,
+        "ventilation_rate_m3_per_s_per_person": 0.015,
+        "orientation_deg": 90.0,
         "weather_file_id": str(uuid4()),
     }
 

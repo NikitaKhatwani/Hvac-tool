@@ -57,16 +57,16 @@ def parse_epw_metadata(file_path: Path) -> dict[str, Any]:
             country = parts[3].strip()
             data_source = parts[4].strip()
             wmo_station = parts[5].strip() or None
-            latitude = float(parts[6])
-            longitude = float(parts[7])
+            latitude_deg = float(parts[6])
+            longitude_deg = float(parts[7])
             time_zone = float(parts[8])
-            elevation = float(parts[9])
+            elevation_m = float(parts[9])
 
             # Generate location name
             location_name = f"{city}, {state}, {country}" if state else f"{city}, {country}"
 
             # Infer climate zone from latitude (simplified heuristic)
-            climate_zone = infer_climate_zone(latitude, country)
+            climate_zone = infer_climate_zone(latitude_deg, country)
 
             metadata = {
                 "location_name": location_name,
@@ -74,15 +74,21 @@ def parse_epw_metadata(file_path: Path) -> dict[str, Any]:
                 "state": state,
                 "country": country,
                 "climate_zone": climate_zone,
-                "latitude": latitude,
-                "longitude": longitude,
-                "elevation": elevation,
+                "latitude_deg": latitude_deg,
+                "longitude_deg": longitude_deg,
+                "elevation_m": elevation_m,
                 "wmo_station": wmo_station,
                 "time_zone": time_zone,
                 "data_source": data_source,
             }
 
-            logger.info("epw_parsed", file_path=str(file_path), location=location_name)
+            logger.info(
+                "epw_parsed",
+                file_path=str(file_path),
+                location=location_name,
+                latitude_deg=latitude_deg,
+                longitude_deg=longitude_deg,
+            )
 
             return metadata
 
@@ -91,7 +97,7 @@ def parse_epw_metadata(file_path: Path) -> dict[str, Any]:
         raise EPWParseError(f"Failed to parse EPW file {file_path}: {e}") from e
 
 
-def infer_climate_zone(latitude: float, country: str) -> str:
+def infer_climate_zone(latitude_deg: float, country: str) -> str:
     """
     Infer ASHRAE climate zone from latitude and country.
 
@@ -99,13 +105,13 @@ def infer_climate_zone(latitude: float, country: str) -> str:
     use official ASHRAE 169-2013 data or climate.onebuilding.org metadata.
 
     Args:
-        latitude: Latitude in degrees
+        latitude_deg: Latitude in degrees
         country: Country code or name
 
     Returns:
         ASHRAE climate zone (e.g., "5A", "2B")
     """
-    abs_lat = abs(latitude)
+    abs_lat = abs(latitude_deg)
 
     # Simplified ASHRAE climate zones based on latitude
     # This is approximate and should be refined with actual data
@@ -116,7 +122,7 @@ def infer_climate_zone(latitude: float, country: str) -> str:
 
     # Hot zones (15-30°)
     elif abs_lat < 30:
-        if "US" in country.upper() and latitude > 0:
+        if "US" in country.upper() and latitude_deg > 0:
             # Southern US: differentiate humid (A) vs dry (B)
             return "2A"  # Hot, Humid (default)
         return "2A"
