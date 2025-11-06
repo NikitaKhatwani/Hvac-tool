@@ -83,6 +83,14 @@ class ArtifactResponse(BaseModel):
     created_at: datetime
 
 
+class CancelRunResponse(BaseModel):
+    """Response for cancelling a simulation run."""
+
+    run_id: UUID
+    status: str
+    message: str
+
+
 class HealthResponse(BaseModel):
     """Health check response."""
 

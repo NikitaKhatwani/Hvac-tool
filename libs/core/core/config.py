@@ -68,6 +68,18 @@ class Settings(BaseSettings):
         default=Path("./artifacts"),
         description="Base path for artifacts (weather files, simulations). Use absolute path for production/cloud deployments (e.g., /mnt/efs/artifacts)",
     )
+    artifacts_retention_days_cancelled: int = Field(
+        default=7,
+        description="Days to retain artifacts from cancelled runs before cleanup",
+    )
+    artifacts_retention_days_failed: int = Field(
+        default=7,
+        description="Days to retain artifacts from failed runs before cleanup",
+    )
+    artifacts_retention_days_completed: int = Field(
+        default=30,
+        description="Days to retain artifacts from completed runs before cleanup",
+    )
 
     # Observability
     log_level: str = Field(default="INFO", description="Logging level")

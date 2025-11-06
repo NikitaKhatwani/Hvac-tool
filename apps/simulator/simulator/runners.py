@@ -11,6 +11,7 @@ from sqlmodel import select
 
 from core.config import get_settings
 from core.db import create_session_factory
+from core.exceptions import CancellationError, SimulationError
 from core.logging import get_logger
 from core.models import WeatherFile
 from simulator.parsing import parse_results
@@ -18,12 +19,6 @@ from simulator.templating import render_idf
 
 logger = get_logger(__name__)
 SessionLocal = create_session_factory()
-
-
-class SimulationError(Exception):
-    """Raised when simulation fails."""
-
-    pass
 
 
 class ProgressData(TypedDict):
@@ -80,6 +75,7 @@ def run_simulation(
     params: dict[str, Any],
     output_dir: str,
     progress_callback: Callable[[float, str], None] | None = None,
+    cancellation_check: Callable[[], bool] | None = None,
 ) -> dict[str, Any]:
     """
     Execute EnergyPlus simulation with given parameters.
@@ -88,9 +84,13 @@ def run_simulation(
         params: Simulation parameters (building geometry, envelope, HVAC, etc.)
         output_dir: Directory to store simulation artifacts
         progress_callback: Optional callback(percent, message) for progress updates
+        cancellation_check: Optional callback() -> bool to check if cancellation requested
 
     Returns:
         Dictionary with status, metrics, and zone results
+
+    Raises:
+        CancellationError: If cancellation is requested during execution
     """
     settings = get_settings()
     output_path = Path(output_dir)
@@ -99,6 +99,10 @@ def run_simulation(
     logger.info("preparing_simulation", params=params, output_dir=output_dir)
 
     try:
+        # Check for cancellation before starting
+        if cancellation_check and cancellation_check():
+            raise CancellationError("Simulation cancelled before execution")
+
         # For real EnergyPlus simulation, weather file is required
         weather_file_id = params.get("weather_file_id")
         if not weather_file_id:
@@ -107,24 +111,31 @@ def run_simulation(
         if progress_callback:
             progress_callback(2.0, "Resolving weather file...")
 
+        if cancellation_check and cancellation_check():
+            raise CancellationError("Simulation cancelled during setup")
+
         weather_path = resolve_weather_file(weather_file_id)
 
         # Render IDF from template
         if progress_callback:
             progress_callback(4.0, "Generating IDF from template...")
 
+        if cancellation_check and cancellation_check():
+            raise CancellationError("Simulation cancelled during IDF generation")
+
         idf_content = render_idf(params)
         idf_path = output_path / "in.idf"
         idf_path.write_text(idf_content)
         logger.info("idf_generated", path=str(idf_path))
 
-        # Run EnergyPlus with progress tracking
+        # Run EnergyPlus with progress tracking and cancellation support
         result = run_energyplus(
             idf_path=idf_path,
             weather_path=weather_path,
             output_dir=output_path,
             timeout=settings.simulation_timeout_seconds,
             progress_callback=progress_callback,
+            cancellation_check=cancellation_check,
         )
 
         # Parse results
@@ -137,6 +148,11 @@ def run_simulation(
             "metrics": metrics,
             "zones": zones,
         }
+
+    except CancellationError:
+        # Re-raise cancellation errors without wrapping
+        logger.info("simulation_cancelled_in_run_simulation")
+        raise
 
     except subprocess.TimeoutExpired as e:
         logger.error("simulation_timeout", timeout=settings.simulation_timeout_seconds)
@@ -169,6 +185,7 @@ def run_energyplus(
     output_dir: Path,
     timeout: int = 600,
     progress_callback: Callable[[float, str], None] | None = None,
+    cancellation_check: Callable[[], bool] | None = None,
 ) -> dict[str, Any]:
     """
     Execute EnergyPlus binary with progress tracking via API.
@@ -179,9 +196,13 @@ def run_energyplus(
         output_dir: Output directory
         timeout: Timeout in seconds
         progress_callback: Optional callback(percent, message) for progress updates
+        cancellation_check: Optional callback() -> bool to check if cancellation requested
 
     Returns:
         Dictionary with exit code and runtime
+
+    Raises:
+        CancellationError: If cancellation is requested during execution
     """
     start_time = datetime.now(UTC)
 
@@ -203,6 +224,12 @@ def run_energyplus(
 
         def begin_new_environment(state_argument: int) -> int:  # noqa: ARG001
             """Called at the beginning of each environment (run period, design day, etc.)."""
+            # Check for cancellation and gracefully stop simulation
+            if cancellation_check and cancellation_check():
+                logger.info("cancellation_detected_in_begin_environment")
+                api.runtime.stop_simulation(state)
+                return 0
+
             progress_data["current_env"] = api.exchange.current_environment_num(state)
             env_num = progress_data["current_env"]
             logger.info("environment_started", environment_num=env_num)
@@ -217,6 +244,12 @@ def run_energyplus(
             Called at the end of each day. We track progress by monitoring
             the current day within the current environment.
             """
+            # Check for cancellation and gracefully stop simulation
+            if cancellation_check and cancellation_check():
+                logger.info("cancellation_detected_in_progress_callback")
+                api.runtime.stop_simulation(state)
+                return 0
+
             env_num = api.exchange.current_environment_num(state)
             day_of_year = api.exchange.day_of_year(state)
 
@@ -268,6 +301,11 @@ def run_energyplus(
 
         runtime_seconds = (datetime.now(UTC) - start_time).total_seconds()
 
+        # Check if simulation was cancelled (stop_simulation was called in callbacks)
+        if cancellation_check and cancellation_check():
+            logger.info("cancellation_detected_after_energyplus_return")
+            raise CancellationError("Simulation cancelled by user")
+
         if progress_callback:
             progress_callback(100.0, "Simulation complete")
 
@@ -281,6 +319,11 @@ def run_energyplus(
             "exit_code": 0,
             "runtime_seconds": runtime_seconds,
         }
+
+    except CancellationError:
+        # Re-raise cancellation errors without wrapping
+        logger.info("cancellation_detected_in_run_energyplus")
+        raise
 
     except Exception as e:
         logger.error("energyplus_api_failed", error=str(e), exc_info=True)

@@ -65,6 +65,8 @@ try:
             "running": "background-color: #FFFFE0",
             "pending": "background-color: #E0E0E0",
             "failed": "background-color: #FFB6C1",
+            "cancelling": "background-color: #FFD700",
+            "cancelled": "background-color: #D3D3D3",
         }
         return colors.get(val, "")
 
@@ -98,6 +100,18 @@ try:
             if st.button("👁️ View Results"):
                 st.session_state["last_run_id"] = selected_run_id
                 st.info("Go to the Results page to view full details")
+
+            # Cancel button (only for pending/running runs)
+            if run["status"] in ["pending", "running"] and st.button(
+                "🛑 Cancel Run", type="secondary"
+            ):
+                try:
+                    result = client.cancel_run(selected_run_id)
+                    message = result.get("message") or "Cancellation requested successfully"
+                    st.success(f"Cancellation requested: {message}")
+                    st.rerun()
+                except Exception as cancel_err:
+                    st.error(f"Failed to cancel run: {cancel_err}")
 
             # Download IDF button
             try:

@@ -17,12 +17,21 @@ def utcnow() -> datetime:
 
 
 class Run(SQLModel, table=True):
-    """Simulation run record with parameters, status, and results."""
+    """Simulation run record with parameters, status, and results.
+
+    Status values:
+        - pending: Queued, waiting for worker
+        - running: Simulation in progress
+        - completed: Successfully completed
+        - failed: Simulation failed with error
+        - cancelling: Cancellation requested, worker terminating
+        - cancelled: Successfully cancelled by user
+    """
 
     __tablename__ = "runs"
 
     id: UUID = Field(default_factory=uuid4, primary_key=True)
-    status: str = Field(default="pending", index=True)
+    status: str = Field(default="pending", index=True)  # See docstring for valid values
     created_at: datetime = Field(default_factory=utcnow, index=True)
     updated_at: datetime = Field(default_factory=utcnow)
     user: str | None = Field(default=None, index=True)
