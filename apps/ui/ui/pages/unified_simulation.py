@@ -228,6 +228,8 @@ if st.session_state["active_run_id"]:
             "running": "🔵",
             "pending": "🟡",
             "failed": "🔴",
+            "cancelling": "🟠",
+            "cancelled": "⚫",
         }
 
         st.subheader(f"{status_emojis.get(status, '⚪')} Status: {status.upper()}")
@@ -248,6 +250,18 @@ if st.session_state["active_run_id"]:
         with st.expander("📋 View Simulation Parameters"):
             st.json(run.get("params", {}))
 
+        # Cancel button for pending/running simulations
+        if status in ["pending", "running"] and st.button(
+            "🛑 Cancel Simulation", type="secondary", key="cancel_active_sim"
+        ):
+            try:
+                result = client.cancel_run(run_id)
+                message = result.get("message") or "Cancellation requested successfully"
+                st.success(f"Cancellation requested: {message}")
+                st.rerun()
+            except Exception as cancel_err:
+                st.error(f"Failed to cancel simulation: {cancel_err}")
+
         # Auto-polling logic with progress bar
         if status in ["pending", "running"]:
             st.info(f"Simulation {status}... Polling for updates")
@@ -255,6 +269,18 @@ if st.session_state["active_run_id"]:
 
             # Rerun to show updated status
             st.rerun()
+
+        elif status == "cancelling":
+            st.warning("🟠 Cancellation in progress... Task will terminate at next checkpoint")
+            st.info("The worker is terminating gracefully. This may take a moment.")
+            # Continue polling to see when it reaches "cancelled"
+            st.rerun()
+
+        elif status == "cancelled":
+            st.warning(
+                f"⚫ Simulation was cancelled: {run.get('error_message', 'Cancelled by user')}"
+            )
+            st.session_state["polling_active"] = False
 
         elif status == "failed":
             st.error(f"❌ Simulation failed: {run.get('error_message', 'Unknown error')}")

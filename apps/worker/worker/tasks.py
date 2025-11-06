@@ -1,17 +1,20 @@
 """Celery tasks for EnergyPlus simulations."""
 
 import hashlib
+import signal
+import threading
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from typing import Any
 from uuid import UUID
 
 from celery import Task
-from sqlmodel import col, select
+from sqlmodel import select
 from tenacity import retry, stop_after_attempt, wait_exponential
 
 from core.config import get_settings
 from core.db import create_session_factory
+from core.exceptions import CancellationError
 from core.logging import get_logger
 from core.models import Artifact, Run, ZoneResult
 from worker.celery_app import app
@@ -36,11 +39,26 @@ def simulate_energyplus(self: DBTask, run_id: str, params: dict[str, Any]) -> di
     logger.info("simulation_started", run_id=run_id)
     start_time = datetime.now(UTC)
 
+    # Set up cancellation flag and signal handler
+    cancellation_flag = threading.Event()
+
+    def signal_handler(signum: int, frame: Any) -> None:
+        """Handle SIGTERM by setting cancellation flag."""
+        logger.info("cancellation_signal_received", run_id=run_id, signal=signum)
+        cancellation_flag.set()
+
+    # Register SIGTERM handler
+    original_handler = signal.signal(signal.SIGTERM, signal_handler)
+
     try:
         # Get run from database
         run = self.session.get(Run, UUID(run_id))
         if not run:
             raise ValueError(f"Run {run_id} not found")
+
+        # Check if already cancelled before starting
+        if run.status == "cancelling":
+            raise CancellationError("Simulation cancelled before execution")
 
         # Update status
         run.status = "running"
@@ -65,7 +83,11 @@ def simulate_energyplus(self: DBTask, run_id: str, params: dict[str, Any]) -> di
 
         # Define progress callback for live updates
         def progress_callback(percent: float, message: str) -> None:
-            """Update Celery task progress state."""
+            """Update Celery task progress state and check for cancellation."""
+            # Check for cancellation signal
+            if cancellation_flag.is_set():
+                raise CancellationError("Simulation cancelled by user")
+
             self.update_state(
                 state="STARTED",
                 meta={
@@ -76,9 +98,19 @@ def simulate_energyplus(self: DBTask, run_id: str, params: dict[str, Any]) -> di
             )
             logger.debug("progress_update", run_id=run_id, percent=percent, message=message)
 
-        # Execute simulation with progress tracking
+        # Define cancellation check function
+        def check_cancellation() -> bool:
+            """Check if cancellation has been requested."""
+            return cancellation_flag.is_set()
+
+        # Execute simulation with progress tracking and cancellation support
         logger.info("invoking_simulator", run_id=run_id, params=params)
-        result = run_simulation(params, str(output_dir), progress_callback=progress_callback)
+        result = run_simulation(
+            params,
+            str(output_dir),
+            progress_callback=progress_callback,
+            cancellation_check=check_cancellation,
+        )
 
         # Store artifacts
         store_artifacts(self.session, run, output_dir)
@@ -101,6 +133,26 @@ def simulate_energyplus(self: DBTask, run_id: str, params: dict[str, Any]) -> di
 
         return {"status": "completed", "run_id": run_id, "metrics": run.metrics}
 
+    except CancellationError as e:
+        # Handle cancellation separately
+        logger.info("simulation_cancelled", run_id=run_id, message=str(e))
+
+        # Update run status to cancelled
+        run = self.session.get(Run, UUID(run_id))
+        if run:
+            run.status = "cancelled"
+            run.error_message = f"Cancelled: {e}"
+            run.runtime_seconds = (datetime.now(UTC) - start_time).total_seconds()
+            run.updated_at = datetime.now(UTC)
+            self.session.commit()
+
+        # Store any partial artifacts for debugging
+        output_dir = get_run_artifact_dir(run_id)
+        if output_dir.exists() and run:
+            store_artifacts(self.session, run, output_dir)
+
+        return {"status": "cancelled", "run_id": run_id, "message": str(e)}
+
     except Exception as e:
         logger.error("simulation_failed", run_id=run_id, error=str(e), exc_info=True)
 
@@ -114,6 +166,10 @@ def simulate_energyplus(self: DBTask, run_id: str, params: dict[str, Any]) -> di
             self.session.commit()
 
         raise
+
+    finally:
+        # Restore original signal handler
+        signal.signal(signal.SIGTERM, original_handler)
 
 
 def store_artifacts(session: Any, run: Run, output_dir: Path) -> None:
@@ -180,33 +236,81 @@ def get_run_artifact_dir(run_id: UUID | str) -> Path:
 @retry(stop=stop_after_attempt(3), wait=wait_exponential(multiplier=1, min=4, max=10))
 @app.task(name="worker.tasks.cleanup_old_runs")
 def cleanup_old_runs() -> dict[str, int]:
-    """Clean up old completed/failed runs (periodic task)."""
+    """Clean up old runs based on status-specific retention periods.
+
+    Retention periods (configurable via settings):
+    - completed: 30 days (default)
+    - failed: 7 days (default) - keep artifacts for debugging
+    - cancelled: 7 days (default) - keep artifacts for debugging
+    """
     logger.info("cleanup_started")
+    settings = get_settings()
 
     with SessionLocal() as session:
-        # Delete runs older than 30 days
-        cutoff_date = datetime.now(UTC) - timedelta(days=30)
-        query = select(Run).where(
-            Run.created_at < cutoff_date,
-            col(Run.status).in_(["completed", "failed"]),
-        )
+        now = datetime.now(UTC)
+        total_deleted = 0
 
-        runs_to_delete = session.exec(query).all()
-        count = len(runs_to_delete)
+        # Define retention periods per status
+        retention_config = {
+            "completed": settings.artifacts_retention_days_completed,
+            "failed": settings.artifacts_retention_days_failed,
+            "cancelled": settings.artifacts_retention_days_cancelled,
+        }
 
-        for run in runs_to_delete:
-            # Delete associated artifacts from disk
-            artifacts_path = get_run_artifact_dir(run.id)
-            if artifacts_path.exists():
-                for file in artifacts_path.glob("**/*"):
-                    if file.is_file():
-                        file.unlink()
-                artifacts_path.rmdir()
+        for status, retention_days in retention_config.items():
+            cutoff_date = now - timedelta(days=retention_days)
+            query = select(Run).where(
+                Run.created_at < cutoff_date,
+                Run.status == status,
+            )
 
-            # Delete from database (cascades to zones/artifacts)
-            session.delete(run)
+            runs_to_delete = session.exec(query).all()
+            count = len(runs_to_delete)
+
+            logger.info(
+                "cleanup_processing_status",
+                status=status,
+                retention_days=retention_days,
+                count=count,
+            )
+
+            for run in runs_to_delete:
+                # Delete associated artifacts from disk
+                artifacts_path = get_run_artifact_dir(run.id)
+                if artifacts_path.exists():
+                    try:
+                        # Delete all files in the directory
+                        for file in artifacts_path.rglob("*"):
+                            if file.is_file():
+                                file.unlink()
+                            elif file.is_dir() and file != artifacts_path:
+                                # Remove empty subdirectories
+                                try:
+                                    file.rmdir()
+                                except OSError as e:
+                                    logger.warning(
+                                        "subdirectory_removal_failed",
+                                        run_id=str(run.id),
+                                        dir=str(file),
+                                        error=str(e),
+                                    )
+
+                        # Remove the main directory
+                        artifacts_path.rmdir()
+                        logger.debug("artifacts_deleted", run_id=str(run.id))
+                    except Exception as e:
+                        logger.warning(
+                            "artifact_deletion_failed",
+                            run_id=str(run.id),
+                            error=str(e),
+                        )
+
+                # Delete from database (cascades to zones/artifacts)
+                session.delete(run)
+                total_deleted += 1
 
         session.commit()
-        logger.info("cleanup_completed", deleted_count=count)
 
-        return {"deleted": count}
+        logger.info("cleanup_completed", total_deleted=total_deleted)
+
+        return {"deleted": total_deleted}

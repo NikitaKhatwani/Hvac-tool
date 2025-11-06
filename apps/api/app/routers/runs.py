@@ -10,7 +10,7 @@ from sqlmodel.sql.expression import SelectOfScalar
 
 from app.auth import UserClaims, user_has_run_access
 from app.deps import AppSettings, CeleryApp, CurrentUser, DBSession
-from core.dto import RunCreate, RunResponse
+from core.dto import CancelRunResponse, RunCreate, RunResponse
 from core.logging import get_logger
 from core.models import Run, WeatherFile, WeatherFileAccess
 
@@ -196,3 +196,63 @@ async def get_run_progress(
             "total": 100,
             "status": f"Task state: {task.state}",
         }
+
+
+@router.post("/{run_id}/cancel", response_model=CancelRunResponse)
+async def cancel_run(
+    run_id: UUID,
+    celery: CeleryApp,
+    db: DBSession,
+    user: CurrentUser,
+    settings: AppSettings,
+) -> CancelRunResponse:
+    """Cancel a pending or running simulation.
+
+    This endpoint sends a SIGTERM signal to the Celery worker, which will
+    gracefully terminate the simulation at the next checkpoint.
+    """
+    # Get the run from database
+    run = db.get(Run, run_id)
+    if not run:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Run not found")
+
+    # Verify access
+    _ensure_run_access(run, user, settings)
+
+    # Check if run is cancellable
+    if run.status not in ["pending", "running"]:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail=f"Cannot cancel run with status '{run.status}'. Only pending/running runs can be cancelled.",
+        )
+
+    # Update status to 'cancelling' in database
+    run.status = "cancelling"
+    db.commit()
+
+    logger.info(
+        "run_cancellation_requested", run_id=str(run_id), user=user.user_id if user else None
+    )
+
+    # Revoke the Celery task with SIGTERM (terminate=True sends SIGTERM on most platforms)
+    try:
+        celery.control.revoke(str(run_id), terminate=True, signal="SIGTERM")
+        message = "Cancellation requested. Task will terminate at next checkpoint."
+        logger.info("celery_task_revoked", run_id=str(run_id))
+    except Exception as e:
+        logger.error("celery_revoke_failed", run_id=str(run_id), error=str(e))
+        message = f"Cancellation requested but revoke failed: {e}"
+
+    # Re-fetch the run to check for race condition
+    db.refresh(run)
+    if run.status not in ["pending", "running", "cancelling"]:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail=f"Run status changed to '{run.status}' during cancellation. Cannot cancel.",
+        )
+
+    return CancelRunResponse(
+        run_id=run_id,
+        status=run.status,
+        message=message,
+    )

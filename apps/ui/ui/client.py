@@ -58,6 +58,13 @@ class APIClient:
         result: dict[str, Any] = response.json()
         return result
 
+    def cancel_run(self, run_id: str) -> dict[str, Any]:
+        """Cancel a pending or running simulation."""
+        response = self.session.post(f"{self.base_url}/runs/{run_id}/cancel")
+        response.raise_for_status()
+        result: dict[str, Any] = response.json()
+        return result
+
     def list_runs(self, skip: int = 0, limit: int = 100) -> list[dict[str, Any]]:
         """List all simulation runs."""
         response = self.session.get(

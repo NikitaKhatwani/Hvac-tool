@@ -36,7 +36,7 @@
         "worker.celery_app",
         "worker",
         "--loglevel=debug",
-        "--pool=solo"
+        "--concurrency=1"
       ],
       "cwd": "${workspaceFolder}/apps/worker",
       "env": {
@@ -44,7 +44,8 @@
         "REDIS_URL": "redis://localhost:6379/0",
         "CELERY_BROKER_URL": "redis://localhost:6379/0",
         "CELERY_RESULT_BACKEND": "redis://localhost:6379/0",
-        "LOG_LEVEL": "DEBUG"
+        "LOG_LEVEL": "DEBUG",
+        "OBJC_DISABLE_INITIALIZE_FORK_SAFETY": "YES"
       },
       "console": "integratedTerminal",
       "justMyCode": false,
