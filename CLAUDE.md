@@ -195,7 +195,7 @@ Create `.env` file in root to override defaults.
 4. Update mock simulation logic in `apps/simulator/simulator/runners.py:213-281`
 
 ### Working with Weather Files
-1. Weather files stored in `artifacts/weather-files/` (relative to `artifacts_base_path`)
+1. Weather files stored in `weather/` (relative to `artifacts_base_path`)
 2. Reference by UUID or WMO station code in params: `{"weather_file_id": "725300"}`
 3. Resolved by `resolve_weather_file()` in `apps/simulator/simulator/runners.py:28-67`
 4. Seed data with `make seed` or add via weather API endpoints
