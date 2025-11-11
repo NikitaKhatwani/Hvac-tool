@@ -5,7 +5,7 @@ from datetime import UTC, datetime
 
 from celery.exceptions import TimeoutError as CeleryTimeoutError
 from fastapi import APIRouter
-from sqlalchemy import text
+from sqlmodel import text
 
 from app.deps import CeleryApp, DBSession, RedisClient
 from core.dto import HealthResponse
@@ -25,7 +25,7 @@ async def health_check(db: DBSession, redis: RedisClient, celery: CeleryApp) -> 
     # Check database
     db_status = "unknown"
     try:
-        db.execute(text("SELECT 1"))
+        db.execute(text("SELECT 1"))  # pyright: ignore[reportDeprecated]
         db_status = "connected"
     except Exception:
         db_status = "disconnected"

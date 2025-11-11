@@ -99,7 +99,7 @@ make up          # Start Docker infra only
 make down        # Stop all containers
 make lint        # Run ruff linter
 make format      # Auto-format code
-make type        # Run mypy type checking
+make type        # Run pyright type checking
 make test        # Run pytest suite
 make migrate     # Run Alembic migrations
 make seed        # Seed sample data
@@ -329,7 +329,7 @@ GitHub Actions workflow (`.github/workflows/ci.yml`):
 ```yaml
 matrix: [lint, type, test]
 - lint: ruff check
-- type: mypy
+- type: pyright
 - test: pytest + coverage
 - build: docker images
 ```

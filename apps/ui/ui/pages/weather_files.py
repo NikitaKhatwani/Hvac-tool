@@ -286,11 +286,13 @@ def render_stats_tab(client: APIClient) -> None:
 
         st.divider()
 
+        # Fetch all files for distribution charts
+        all_files = client.search_weather_files(limit=1000)
+
         # Get distribution by climate zone
         st.subheader("Distribution by Climate Zone")
 
         try:
-            all_files = client.search_weather_files(limit=1000)
             zone_counts = pd.DataFrame(all_files)["climate_zone"].value_counts()
 
             col_chart1, col_chart2 = st.columns([2, 1])

@@ -27,7 +27,7 @@ Adopt **uv workspace monorepo** structure with:
    - Centralized `uv.lock` for reproducible builds
 
 3. **Tool Configuration**:
-   - Centralized ruff, mypy, pytest config in root
+   - Centralized ruff, pyright, pytest config in root
    - Consistent code style across all packages
 
 ## Consequences
@@ -36,7 +36,7 @@ Adopt **uv workspace monorepo** structure with:
 
 - **Independent Deployment**: Each service can be built/deployed separately
 - **Code Sharing**: Shared logic in `core` library prevents duplication
-- **Type Safety**: mypy validates imports across workspace boundaries
+- **Type Safety**: pyright validates imports across workspace boundaries
 - **Fast Installs**: uv provides fast, reproducible dependency resolution
 - **Single Source of Truth**: One lockfile for entire workspace
 

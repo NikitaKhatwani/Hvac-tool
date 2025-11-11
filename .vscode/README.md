@@ -181,7 +181,7 @@ Use `Ctrl+Shift+P` → "Tasks: Run Task":
 - **Run Migrations** - Applies Alembic migrations
 - **Lint (Ruff)** - Runs linter
 - **Format (Ruff)** - Auto-formats code
-- **Type Check (mypy)** - Runs type checker
+- **Type Check (pyright)** - Runs type checker
 - **Run Tests** - Executes pytest suite
 
 ## Recommended Extensions

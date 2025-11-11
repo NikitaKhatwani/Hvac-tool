@@ -21,6 +21,7 @@ run_id = st.text_input(
 
 if not run_id:
     st.info("👆 Enter a run ID above or submit a simulation from the Design Space page.")
+    st.stop()
 
 try:
     # Fetch run data

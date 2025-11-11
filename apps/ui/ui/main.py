@@ -31,7 +31,7 @@ token_input = st.text_input(
     key="api_token_input",
 )
 
-token_clean = token_input.strip()
+token_clean = token_input.strip() if token_input else ""
 if token_clean:
     st.session_state["api_token"] = token_clean
 else:

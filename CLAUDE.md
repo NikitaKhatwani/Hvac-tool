@@ -127,7 +127,7 @@ cd apps/ui && uv run streamlit run ui/main.py --server.port 8501
 make test         # Run pytest suite (pytest --cov=apps --cov=libs)
 make lint         # Run ruff linter (uv run ruff check .)
 make format       # Auto-format code (uv run ruff check --fix . && ruff format .)
-make type         # Run mypy type checking (uv run mypy apps/ libs/)
+make type         # Run pyright type checking (uv run pyright)
 ```
 
 ### Running Individual Tests
@@ -150,7 +150,7 @@ uv run alembic downgrade -1                               # Rollback one revisio
 ### Cleanup
 
 ```bash
-make clean        # Remove __pycache__, .pytest_cache, .mypy_cache, htmlcov/
+make clean        # Remove __pycache__, .pytest_cache, .pyright, htmlcov/
 make down         # Stop all Docker containers
 ```
 
@@ -173,10 +173,10 @@ Create `.env` file in root to override defaults.
 
 ### Type Checking
 
-- **Strict mypy** enabled (`pyproject.toml:61-77`)
+- **Strict pyright** enabled (`pyproject.toml:64-73`)
 - All functions must have type annotations
 - Use `from __future__ import annotations` for forward references
-- No `# type: ignore` without justification
+- Type checking mode set to "strict"
 
 ### Linting
 
@@ -278,12 +278,12 @@ docker-compose up --build
 GitHub Actions workflow (`.github/workflows/ci.yml`):
 
 - Lint: `ruff check`
-- Type: `mypy`
+- Type: `pyright`
 - Test: `pytest + coverage`
 - Build: docker images
 
 Pre-commit hooks (`.pre-commit-config.yaml`):
 
 - Auto-formatting with ruff
-- Type checking with mypy
+- Type checking with pyright
 - Install with: `uv run pre-commit install`

@@ -56,7 +56,7 @@ with st.form("simulation_params"):
             selected_weather = st.selectbox(
                 "Weather File",
                 options=list(weather_options.keys()),
-                format_func=lambda x: weather_options[x],
+                format_func=lambda x: weather_options[x],  # pyright: ignore[reportUnknownLambdaType]
                 help="Select a weather file for the simulation",
             )
         else:

@@ -41,9 +41,9 @@
       "problemMatcher": []
     },
     {
-      "label": "Type Check (mypy)",
+      "label": "Type Check (pyright)",
       "type": "shell",
-      "command": "uv run mypy apps/ libs/",
+      "command": "uv run pyright",
       "problemMatcher": []
     },
     {

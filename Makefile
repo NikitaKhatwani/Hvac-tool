@@ -10,7 +10,7 @@ help:
 	@echo "  seed        - Seed sample data"
 	@echo "  lint        - Run ruff linter"
 	@echo "  format      - Auto-format code with ruff"
-	@echo "  type        - Run mypy type checking"
+	@echo "  type        - Run pyright type checking"
 	@echo "  test        - Run pytest suite"
 	@echo "  clean       - Clean build artifacts"
 	@echo "  run-sim     - Run example simulation"
@@ -61,8 +61,8 @@ format:
 	uv run ruff format .
 
 type:
-	@echo "Running mypy type checking..."
-	uv run mypy apps/ libs/ infra/cdk/ --exclude 'infra/cdk/app.py' --exclude 'infra/cdk/cdk.out'
+	@echo "Running pyright type checking..."
+	uv run pyright
 
 test:
 	@echo "Running pytest suite..."
@@ -72,7 +72,7 @@ clean:
 	@echo "Cleaning build artifacts..."
 	find . -type d -name __pycache__ -exec rm -rf {} + 2>/dev/null || true
 	find . -type d -name .pytest_cache -exec rm -rf {} + 2>/dev/null || true
-	find . -type d -name .mypy_cache -exec rm -rf {} + 2>/dev/null || true
+	find . -type d -name .pyright -exec rm -rf {} + 2>/dev/null || true
 	find . -type d -name .ruff_cache -exec rm -rf {} + 2>/dev/null || true
 	find . -type f -name "*.pyc" -delete
 	rm -rf htmlcov/ .coverage

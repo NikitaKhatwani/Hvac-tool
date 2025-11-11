@@ -1,29 +1,31 @@
 """FastAPI application entrypoint."""
 
+from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
-from typing import Any
 
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 
 from app.routers import artifacts, health, runs, timeseries, zones
 from core.config import get_settings
+from core.db import init_db
+from core.logging import configure_logging, get_logger
 
 # Import weather router if weather service is available
+weather_available = False
 try:
     from weather.routers import weather as weather_router
 
-    WEATHER_AVAILABLE = True
+    weather_available = True
 except ImportError:
-    WEATHER_AVAILABLE = False
-from core.db import init_db
-from core.logging import configure_logging, get_logger
+    weather_router = None
+
 
 logger = get_logger(__name__)
 
 
 @asynccontextmanager
-async def lifespan(app: FastAPI) -> Any:
+async def lifespan(app: FastAPI) -> AsyncIterator[None]:
     """Application lifespan manager."""
     # Startup
     configure_logging()
@@ -62,7 +64,7 @@ app.include_router(artifacts.router, prefix="/artifacts", tags=["artifacts"])
 app.include_router(timeseries.router, prefix="/timeseries", tags=["timeseries"])
 
 # Include weather router if available
-if WEATHER_AVAILABLE:
+if weather_available and weather_router is not None:
     app.include_router(weather_router.router, prefix="/weather", tags=["weather"])
     logger.info("weather_router_enabled")
 

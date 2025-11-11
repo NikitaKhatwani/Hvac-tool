@@ -48,6 +48,7 @@ async def list_artifacts(
 ) -> list[Artifact]:
     """List simulation artifacts with filters."""
     query = select(Artifact)
+    run_uuid: UUID | None = None
 
     if run_id:
         try:
@@ -62,7 +63,7 @@ async def list_artifacts(
         query = query.where(Artifact.kind == kind)
 
     if settings.auth_enabled and user and not user.is_admin():
-        if run_id:
+        if run_id and run_uuid is not None:
             run = db.get(Run, run_uuid)
             if not run:
                 raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Run not found")

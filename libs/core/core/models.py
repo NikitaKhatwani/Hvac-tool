@@ -1,7 +1,7 @@
 """Domain models for EnergyPlus simulation platform."""
 
 from datetime import UTC, datetime
-from typing import Any, Literal
+from typing import Any, ClassVar, Literal
 from uuid import UUID, uuid4
 
 from sqlalchemy import JSON, Column
@@ -28,7 +28,7 @@ class Run(SQLModel, table=True):
         - cancelled: Successfully cancelled by user
     """
 
-    __tablename__ = "runs"
+    __tablename__: ClassVar[str] = "runs"  # pyright: ignore[reportIncompatibleVariableOverride]
 
     id: UUID = Field(default_factory=uuid4, primary_key=True)
     status: str = Field(default="pending", index=True)  # See docstring for valid values
@@ -47,7 +47,7 @@ class Run(SQLModel, table=True):
 class ZoneResult(SQLModel, table=True):
     """Thermal performance metrics for a specific zone."""
 
-    __tablename__ = "zone_results"
+    __tablename__: ClassVar[str] = "zone_results"  # pyright: ignore[reportIncompatibleVariableOverride]
 
     id: int | None = Field(default=None, primary_key=True)
     run_id: UUID = Field(foreign_key="runs.id", index=True)
@@ -63,7 +63,7 @@ class ZoneResult(SQLModel, table=True):
 class Artifact(SQLModel, table=True):
     """Stored simulation artifacts (IDF, outputs, SQL databases)."""
 
-    __tablename__ = "artifacts"
+    __tablename__: ClassVar[str] = "artifacts"  # pyright: ignore[reportIncompatibleVariableOverride]
 
     id: int | None = Field(default=None, primary_key=True)
     run_id: UUID = Field(foreign_key="runs.id", index=True)
@@ -79,7 +79,7 @@ class Artifact(SQLModel, table=True):
 class WeatherFile(SQLModel, table=True):
     """Weather file (EPW) for building simulations."""
 
-    __tablename__ = "weather_files"
+    __tablename__: ClassVar[str] = "weather_files"  # pyright: ignore[reportIncompatibleVariableOverride]
 
     id: UUID = Field(default_factory=uuid4, primary_key=True)
     location_name: str = Field(index=True)  # "Chicago O'Hare International Airport"
@@ -106,7 +106,7 @@ class WeatherFile(SQLModel, table=True):
 class WeatherFileAccess(SQLModel, table=True):
     """Association between tenants and weather files."""
 
-    __tablename__ = "weather_file_access"
+    __tablename__: ClassVar[str] = "weather_file_access"  # pyright: ignore[reportIncompatibleVariableOverride]
 
     weather_file_id: UUID = Field(foreign_key="weather_files.id", primary_key=True)
     tenant: str = Field(primary_key=True)

@@ -72,7 +72,7 @@ try:
 
     # Style status column (applymap sometimes missing in stubs; fallback to apply)
     styled_df = runs_df.style.apply(
-        lambda col: [color_status(v) for v in col] if col.name == "Status" else ["" for _ in col],
+        lambda col: [color_status(v) for v in col] if col.name == "Status" else ["" for _ in col],  # pyright: ignore[reportUnknownLambdaType]
         axis=0,
     )
     st.dataframe(styled_df, width="stretch", height=400)
