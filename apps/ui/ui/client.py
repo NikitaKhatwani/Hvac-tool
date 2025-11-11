@@ -14,7 +14,13 @@ class APIClient:
 
     def __init__(self, base_url: str | None = None, token: str | None = None):
         """Initialize API client."""
-        self.base_url = base_url or f"http://{settings.api_host}:{settings.api_port}"
+        if base_url is None:
+            api_host = settings.api_host
+            api_port = settings.api_port
+            # Use /api prefix only if connecting to ALB (not localhost)
+            prefix = "/api" if "amazonaws.com" in api_host or api_host.startswith("quest-") else ""
+            base_url = f"http://{api_host}:{api_port}{prefix}"
+        self.base_url = base_url
         self.session = requests.Session()
         if token:
             self.set_token(token)

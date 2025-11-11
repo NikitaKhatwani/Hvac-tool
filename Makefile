@@ -62,7 +62,7 @@ format:
 
 type:
 	@echo "Running mypy type checking..."
-	uv run mypy apps/ libs/
+	uv run mypy apps/ libs/ infra/cdk/ --exclude 'infra/cdk/app.py' --exclude 'infra/cdk/cdk.out'
 
 test:
 	@echo "Running pytest suite..."

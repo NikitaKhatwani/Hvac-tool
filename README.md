@@ -1,5 +1,7 @@
 # EnergyPlus Simulation Platform
 
+[![CI](https://github.com/samueld/amazon-cap/actions/workflows/ci.yml/badge.svg)](https://github.com/samueld/amazon-cap/actions/workflows/ci.yml)
+
 Production-ready monorepo for building energy simulation using EnergyPlus, FastAPI, Celery, and Streamlit.
 
 ## Architecture

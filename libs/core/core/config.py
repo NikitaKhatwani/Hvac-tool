@@ -1,8 +1,10 @@
 """Configuration management using pydantic-settings."""
 
+import json
 from pathlib import Path
+from urllib.parse import quote
 
-from pydantic import DirectoryPath, Field, PostgresDsn, RedisDsn
+from pydantic import DirectoryPath, Field, PostgresDsn, RedisDsn, field_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 
@@ -35,6 +37,7 @@ class Settings(BaseSettings):
         default=["http://localhost:8501"],
         description="CORS allowed origins",
     )
+    api_prefix: str = ""
 
     # Auth (disabled by default)
     jwt_secret: str = Field(
@@ -65,7 +68,7 @@ class Settings(BaseSettings):
         description="Simulation timeout in seconds",
     )
     artifacts_base_path: DirectoryPath = Field(
-        default=Path("./artifacts"),
+        default=Path("/tmp"),
         description="Base path for artifacts (weather files, simulations). Use absolute path for production/cloud deployments (e.g., /mnt/efs/artifacts)",
     )
     artifacts_retention_days_cancelled: int = Field(
@@ -89,6 +92,38 @@ class Settings(BaseSettings):
         description="OTLP endpoint",
     )
     service_name: str = Field(default="energyplus-platform", description="Service name for tracing")
+
+    @field_validator("database_url", mode="before")
+    @classmethod
+    def _coerce_secret_json_to_dsn(cls, value: str | object) -> str | object:
+        """
+        RDS Secrets Manager entries are JSON blobs. When passed verbatim via env vars,
+        convert them into a proper Postgres DSN so pydantic can validate them.
+        """
+        if not isinstance(value, str):
+            return value
+        trimmed = value.strip()
+        if not trimmed.startswith("{") or not trimmed.endswith("}"):
+            return value
+        try:
+            secret = json.loads(trimmed)
+        except json.JSONDecodeError:
+            return value
+
+        username = secret.get("username")
+        password = secret.get("password")
+        host = secret.get("host")
+        port = secret.get("port")
+        dbname = secret.get("dbname") or "postgres"
+
+        if not all([username, password, host, port]):
+            return value
+
+        # URL-encode credentials to safely embed special characters
+        encoded_username = quote(str(username), safe="")
+        encoded_password = quote(str(password), safe="")
+
+        return f"postgresql://{encoded_username}:{encoded_password}@{host}:{port}/{dbname}"
 
 
 # Singleton instance

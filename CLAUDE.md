@@ -22,7 +22,7 @@ Production-ready **uv workspace monorepo** for building energy simulation using 
 
 This is a uv workspace monorepo with independently buildable services:
 
-```
+```tree
 libs/core/       - Shared domain models, DB, config, logging, telemetry
 apps/api/        - FastAPI REST API
 apps/worker/     - Celery background worker
@@ -48,21 +48,25 @@ All services depend on `libs/core` for shared domain models and configuration.
 ### Database Models
 
 **Run** (`libs/core/core/models.py:16-31`)
+
 - Simulation execution record with params, status, metrics
 - Status values: `pending`, `running`, `completed`, `failed`
 - Stores JSON params (building geometry, envelope, HVAC) and metrics
 
 **ZoneResult** (`libs/core/core/models.py:33-46`)
+
 - Per-zone thermal performance (peak_heat_w, peak_cool_w, eui_kwh_per_m2_per_year, demand_bins)
 - Foreign key to Run
 - Zone types: `core`, `perimeter`
 
 **Artifact** (`libs/core/core/models.py:48-61`)
+
 - Stored files (IDF, outputs, SQL databases)
 - Foreign key to Run
 - Kinds: `idf`, `output`, `sql`
 
 **WeatherFile** (`libs/core/core/models.py:63-85`)
+
 - EPW weather files with location metadata
 - Can be referenced by UUID or WMO station code
 - Stores file path (relative to `artifacts_base_path`), SHA256, metadata
@@ -70,23 +74,27 @@ All services depend on `libs/core` for shared domain models and configuration.
 ### Key Components
 
 **Simulator** (`apps/simulator/simulator/`)
+
 - `templating.py` - Renders IDF from Jinja2 templates with user params
 - `runners.py` - EnergyPlus invocation, timeout handling, mock simulation fallback
 - `parsing.py` - Parses EnergyPlus SQL/CSV outputs for metrics
 - `resolve_weather_file()` (`runners.py:28-67`) - Resolves weather file ID to path
 
 **Worker Tasks** (`apps/worker/worker/tasks.py`)
+
 - `simulate_energyplus` (`tasks.py:33-94`) - Main simulation task
 - `cleanup_old_runs` (`tasks.py:144-177`) - Periodic cleanup of old runs (30+ days)
 - Uses `DBTask` base class for session management
 
 **API Routers** (`apps/api/app/routers/`)
+
 - `runs.py` - POST /runs (submit), GET /runs/{id}, GET /runs (list)
 - `zones.py` - GET /zones (query zone results)
 - `artifacts.py` - GET /artifacts/{id}/idf (download)
 - `health.py` - GET /healthz (health check)
 
 **Weather Service** (`apps/weather/`)
+
 - Optional standalone service for weather file management
 - Integrated into main API via router import (`apps/api/app/main.py:12-18`)
 - `weather/routers/weather.py` - Weather file CRUD endpoints
@@ -95,6 +103,7 @@ All services depend on `libs/core` for shared domain models and configuration.
 ## Development Commands
 
 ### Setup
+
 ```bash
 make install      # Install all dependencies with uv sync --all-packages
 make up           # Start Docker infra (Postgres, Redis)
@@ -103,6 +112,7 @@ make seed         # Seed sample weather data (python -m scripts.seed_weather)
 ```
 
 ### Running Services
+
 ```bash
 make dev          # Run API, Worker, UI concurrently
 # OR run individually:
@@ -112,6 +122,7 @@ cd apps/ui && uv run streamlit run ui/main.py --server.port 8501
 ```
 
 ### Testing & Quality
+
 ```bash
 make test         # Run pytest suite (pytest --cov=apps --cov=libs)
 make lint         # Run ruff linter (uv run ruff check .)
@@ -120,6 +131,7 @@ make type         # Run mypy type checking (uv run mypy apps/ libs/)
 ```
 
 ### Running Individual Tests
+
 ```bash
 uv run pytest tests/test_api/          # Test API endpoints
 uv run pytest tests/test_simulator/     # Test simulator
@@ -127,6 +139,7 @@ uv run pytest tests/test_api/test_runs.py::test_create_run  # Single test
 ```
 
 ### Migrations
+
 ```bash
 cd migrations
 uv run alembic revision --autogenerate -m "description"  # Create migration
@@ -135,6 +148,7 @@ uv run alembic downgrade -1                               # Rollback one revisio
 ```
 
 ### Cleanup
+
 ```bash
 make clean        # Remove __pycache__, .pytest_cache, .mypy_cache, htmlcov/
 make down         # Stop all Docker containers
@@ -145,6 +159,7 @@ make down         # Stop all Docker containers
 All services use `pydantic-settings` (`libs/core/core/config.py`) to read from environment:
 
 **Key Settings:**
+
 - `DATABASE_URL` - Postgres connection (default: `postgresql://postgres:postgres@localhost:5432/energyplus`)
 - `REDIS_URL` - Redis connection (default: `redis://localhost:6379/0`)
 - `artifacts_base_path` - Base path for artifacts (default: `./artifacts`, use absolute path for production)
@@ -157,18 +172,21 @@ Create `.env` file in root to override defaults.
 ## Code Quality Standards
 
 ### Type Checking
+
 - **Strict mypy** enabled (`pyproject.toml:61-77`)
 - All functions must have type annotations
 - Use `from __future__ import annotations` for forward references
 - No `# type: ignore` without justification
 
 ### Linting
+
 - **Ruff** with extended rules (`pyproject.toml:36-57`)
 - Enabled: pycodestyle, pyflakes, isort, pyupgrade, pep8-naming, flake8-bugbear, flake8-simplify
 - Line length: 100 characters
 - Known first-party: `["core", "app", "worker", "simulator", "ui"]`
 
 ### Testing
+
 - **pytest** with async support (`pyproject.toml:84-99`)
 - Coverage required for `apps/` and `libs/`
 - Use fixtures from `tests/conftest.py` for DB/Redis setup
@@ -177,24 +195,28 @@ Create `.env` file in root to override defaults.
 ## Common Patterns
 
 ### Adding a New API Endpoint
+
 1. Define router in `apps/api/app/routers/`
 2. Add DTOs to `libs/core/core/dto.py` if needed
 3. Include router in `apps/api/app/main.py`
 4. Add tests in `tests/test_api/`
 
 ### Adding a New Celery Task
+
 1. Define task in `apps/worker/worker/tasks.py` with `@app.task` decorator
 2. Use `DBTask` base class if database access needed
 3. Add retry logic with `tenacity` if appropriate
 4. Test task execution in `tests/test_worker/` (if exists)
 
 ### Adding a New Simulation Parameter
+
 1. Update IDF template in `apps/simulator/templates/` with Jinja2 variable
 2. Add param to `render_idf()` in `apps/simulator/simulator/templating.py`
 3. Update UI sliders in `apps/ui/ui/pages/design_space.py`
 4. Update mock simulation logic in `apps/simulator/simulator/runners.py:213-281`
 
 ### Working with Weather Files
+
 1. Weather files stored in `weather/` (relative to `artifacts_base_path`)
 2. Reference by UUID or WMO station code in params: `{"weather_file_id": "725300"}`
 3. Resolved by `resolve_weather_file()` in `apps/simulator/simulator/runners.py:28-67`
@@ -203,21 +225,25 @@ Create `.env` file in root to override defaults.
 ## Common Issues
 
 ### EnergyPlus Not Found
+
 - Simulator falls back to mock simulation mode (`apps/simulator/simulator/runners.py:102-104`)
 - Mock simulation generates realistic-looking results based on heuristics
 - To use real EnergyPlus: Install EnergyPlus 24.1+ and set `ENERGYPLUS_EXECUTABLE` env var
 
 ### Database Connection Errors
+
 - Ensure Postgres is running: `make up`
 - Check connection in `DATABASE_URL` env var
 - Verify migrations applied: `make migrate`
 
 ### Import Errors Between Services
+
 - All services must import shared code via `libs/core`
 - Use `from core.models import Run` NOT `from libs.core.models import Run`
 - Worker imports simulator dynamically to avoid circular deps (`apps/worker/worker/tasks.py:54`)
 
 ### Weather Service Integration
+
 - Weather service can run standalone or integrate into main API
 - Main API conditionally imports weather router (`apps/api/app/main.py:12-18`)
 - If import fails, weather endpoints not available (graceful degradation)
@@ -225,19 +251,23 @@ Create `.env` file in root to override defaults.
 ## Deployment Notes
 
 ### Local Development
+
 ```bash
 make dev  # Runs services with hot reload
 ```
 
 ### Docker Compose (Staging)
+
 ```bash
 docker-compose up --build
 ```
+
 - Includes all services: Postgres, Redis, API, Worker, UI
 - Mounts volumes for hot reload
 - Health checks configured
 
 ### Production (Future)
+
 - Kubernetes manifests in `infra/k8s/` (not yet implemented)
 - Use managed Postgres (RDS/Cloud SQL) and Redis (ElastiCache/Memorystore)
 - Set `artifacts_base_path` to shared storage (EFS/Cloud Filestore)
@@ -246,12 +276,14 @@ docker-compose up --build
 ## CI/CD
 
 GitHub Actions workflow (`.github/workflows/ci.yml`):
+
 - Lint: `ruff check`
 - Type: `mypy`
 - Test: `pytest + coverage`
 - Build: docker images
 
 Pre-commit hooks (`.pre-commit-config.yaml`):
+
 - Auto-formatting with ruff
 - Type checking with mypy
 - Install with: `uv run pre-commit install`

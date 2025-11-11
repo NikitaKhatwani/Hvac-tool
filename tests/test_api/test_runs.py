@@ -2,52 +2,48 @@
 
 from uuid import uuid4
 
+import pytest
 from fastapi.testclient import TestClient
+from sqlmodel import Session
 
-from app.main import app
-from core.db import SessionLocal, init_db
 from core.models import WeatherFile
 
-client = TestClient(app)
+
+@pytest.fixture(name="weather_file")
+def weather_file_fixture(session: Session) -> WeatherFile:
+    """Create a weather file record for testing."""
+    weather = WeatherFile(
+        id=uuid4(),
+        location_name="Test Location",
+        city="Test City",
+        state="TS",
+        country="Test Country",
+        climate_zone="1A",
+        latitude_deg=0.0,
+        longitude_deg=0.0,
+        elevation_m=0.0,
+        wmo_station="TEST123",
+        source="uploaded",
+        file_path="weather/test.epw",
+        sha256="deadbeef",
+        file_size_bytes=0,
+        epw_metadata={},
+    )
+    session.add(weather)
+    session.commit()
+    session.refresh(weather)
+    return weather
 
 
-def ensure_weather_file() -> str:
-    """Create or fetch a weather file record for testing."""
-    init_db()
-    with SessionLocal() as session:
-        weather = WeatherFile(
-            id=uuid4(),
-            location_name="Test Location",
-            city="Test City",
-            state="TS",
-            country="Test Country",
-            climate_zone="1A",
-            latitude_deg=0.0,
-            longitude_deg=0.0,
-            elevation_m=0.0,
-            wmo_station="TEST123",
-            source="uploaded",
-            file_path="weather/test.epw",
-            sha256="deadbeef",
-            file_size_bytes=0,
-            epw_metadata={},
-        )
-        session.add(weather)
-        session.commit()
-        return str(weather.id)
-
-
-def test_list_runs_empty():
+def test_list_runs_empty(client: TestClient):
     """Test listing runs when database is empty."""
     response = client.get("/runs")
     assert response.status_code == 200
     assert isinstance(response.json(), list)
 
 
-def test_create_run():
+def test_create_run(client: TestClient, weather_file: WeatherFile):
     """Test creating a new simulation run."""
-    weather_id = ensure_weather_file()
-
     params = {
         "params": {
             "floor_area_m2": 1000.0,
@@ -60,7 +56,7 @@ def test_create_run():
             "window_shgc": 0.4,
             "hvac_cop": 3.0,
             "ventilation_rate_m3_per_s_per_person": 0.01,
-            "weather_file_id": weather_id,
+            "weather_file_id": str(weather_file.id),
         }
     }
 
@@ -71,7 +67,7 @@ def test_create_run():
     assert data["status"] == "pending"
 
 
-def test_get_run_not_found():
+def test_get_run_not_found(client: TestClient):
     """Test getting a non-existent run."""
     fake_id = str(uuid4())
     response = client.get(f"/runs/{fake_id}")

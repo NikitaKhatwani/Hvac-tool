@@ -47,6 +47,7 @@ services:
       CELERY_BROKER_URL: redis://redis:6379/0
       CELERY_RESULT_BACKEND: redis://redis:6379/0
       LOG_LEVEL: INFO
+      ARTIFACTS_BASE_PATH: /app/artifacts
     depends_on:
       postgres:
         condition: service_healthy
@@ -75,6 +76,7 @@ services:
       CELERY_BROKER_URL: redis://redis:6379/0
       CELERY_RESULT_BACKEND: redis://redis:6379/0
       LOG_LEVEL: INFO
+      ARTIFACTS_BASE_PATH: /app/artifacts
     depends_on:
       postgres:
         condition: service_healthy
@@ -98,9 +100,11 @@ services:
     environment:
       API_HOST: api
       API_PORT: 8000
+      ARTIFACTS_BASE_PATH: /app/artifacts
     depends_on:
       - api
     volumes:
+      - ./artifacts:/app/artifacts
       - ./apps/ui:/app/apps/ui
       - ./libs/core:/app/libs/core
     command: streamlit run ui/main.py --server.port 8501 --server.address 0.0.0.0

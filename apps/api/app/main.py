@@ -35,15 +35,17 @@ async def lifespan(app: FastAPI) -> Any:
     logger.info("shutting_down_api")
 
 
+settings = get_settings()
+
 app = FastAPI(
     title="EnergyPlus Simulation Platform",
     description="REST API for building energy simulation",
     version="0.1.0",
     lifespan=lifespan,
+    root_path=settings.api_prefix,
 )
 
 # Configure CORS
-settings = get_settings()
 app.add_middleware(
     CORSMiddleware,
     allow_origins=settings.api_cors_origins,

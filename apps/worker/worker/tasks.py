@@ -2,6 +2,7 @@
 
 import hashlib
 import signal
+import subprocess
 import threading
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
@@ -33,7 +34,7 @@ class DBTask(Task):  # type: ignore[type-arg]
             return super().__call__(*args, **kwargs)
 
 
-@app.task(base=DBTask, bind=True, name="worker.tasks.simulate_energyplus")  # type: ignore[arg-type]
+@app.task(base=DBTask, bind=True, name="worker.tasks.simulate_energyplus")
 def simulate_energyplus(self: DBTask, run_id: str, params: dict[str, Any]) -> dict[str, Any]:
     """Execute EnergyPlus simulation and store results."""
     logger.info("simulation_started", run_id=run_id)
@@ -314,3 +315,86 @@ def cleanup_old_runs() -> dict[str, int]:
         logger.info("cleanup_completed", total_deleted=total_deleted)
 
         return {"deleted": total_deleted}
+
+
+@app.task(name="worker.tasks.check_energyplus_version")
+def check_energyplus_version() -> dict[str, Any]:
+    """
+    Check EnergyPlus availability by running 'energyplus --version'.
+
+    Returns:
+        Dictionary with availability status, version output, and any errors
+    """
+    logger.info("checking_energyplus_version")
+    settings = get_settings()
+
+    # Construct potential paths to energyplus executable
+    install_dir = Path(settings.energyplus_install_dir).expanduser().resolve()
+    executable_candidates = [
+        install_dir / "energyplus",  # Common on macOS/Linux
+        "energyplus",  # Fall back to PATH
+    ]
+
+    last_error: str | None = None
+    for executable in executable_candidates:
+        try:
+            result = subprocess.run(
+                [str(executable), "--version"],
+                capture_output=True,
+                timeout=5,
+                check=False,
+                text=True,
+            )
+
+            version_output = result.stdout.strip() or result.stderr.strip()
+
+            logger.info(
+                "energyplus_check_completed",
+                available=result.returncode == 0,
+                exit_code=result.returncode,
+                executable=str(executable),
+            )
+
+            return {
+                "available": result.returncode == 0,
+                "version_output": version_output,
+                "exit_code": result.returncode,
+                "error": None if result.returncode == 0 else result.stderr.strip(),
+                "executable": str(executable),
+            }
+
+        except FileNotFoundError:
+            last_error = f"Executable not found: {executable}"
+            logger.debug("executable_not_found", executable=str(executable))
+            continue
+
+        except subprocess.TimeoutExpired:
+            last_error = f"Command timed out: {executable} --version"
+            logger.warning("energyplus_check_timeout", executable=str(executable))
+            return {
+                "available": False,
+                "version_output": None,
+                "exit_code": None,
+                "error": last_error,
+                "executable": str(executable),
+            }
+
+        except Exception as e:
+            last_error = f"Unexpected error: {e}"
+            logger.error(
+                "energyplus_check_error",
+                executable=str(executable),
+                error=str(e),
+                exc_info=True,
+            )
+            continue
+
+    # None of the candidates worked
+    logger.warning("energyplus_not_available", last_error=last_error)
+    return {
+        "available": False,
+        "version_output": None,
+        "exit_code": None,
+        "error": last_error or "EnergyPlus executable not found",
+        "executable": None,
+    }

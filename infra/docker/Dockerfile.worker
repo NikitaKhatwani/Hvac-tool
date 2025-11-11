@@ -1,22 +1,97 @@
-FROM python:3.11-slim
+ARG ENERGYPLUS_VERSION=24.2.0
+ARG ENERGYPLUS_TAG=v24.2.0a
+ARG ENERGYPLUS_SHA=94a887817b
+ARG ENERGYPLUS_INSTALL_VERSION=${ENERGYPLUS_VERSION}
+ARG PLATFORM=Linux-Ubuntu22.04-arm64
+
+FROM public.ecr.aws/ubuntu/ubuntu:22.04 AS energyplus
+
+ARG ENERGYPLUS_VERSION
+ARG ENERGYPLUS_TAG
+ARG ENERGYPLUS_SHA
+ARG ENERGYPLUS_INSTALL_VERSION
+ARG PLATFORM
+
+ENV ENERGYPLUS_VERSION=${ENERGYPLUS_VERSION}
+ENV ENERGYPLUS_SHA=${ENERGYPLUS_SHA}
+ENV ENERGYPLUS_INSTALL_VERSION=${ENERGYPLUS_INSTALL_VERSION}
+ENV ENERGYPLUS_DOWNLOAD_BASE_URL=https://github.com/NREL/EnergyPlus/releases/download/${ENERGYPLUS_TAG}
+ENV ENERGYPLUS_DOWNLOAD_BASENAME=EnergyPlus-${ENERGYPLUS_VERSION}-${ENERGYPLUS_SHA}-${PLATFORM}
+ENV ENERGYPLUS_DOWNLOAD_FILENAME=${ENERGYPLUS_DOWNLOAD_BASENAME}.tar.gz
+ENV ENERGYPLUS_DOWNLOAD_URL=${ENERGYPLUS_DOWNLOAD_BASE_URL}/${ENERGYPLUS_DOWNLOAD_FILENAME}
+ENV ENERGYPLUS_INSTALL_ROOT=/opt/energyplus
+
+WORKDIR /tmp
+
+RUN apt-get update && \
+    apt-get install --no-install-recommends -y \
+    ca-certificates \
+    curl \
+    libexpat1 \
+    libgomp1 \
+    libx11-6 \
+    && apt-get clean && rm -rf /var/lib/apt/lists/*
+
+RUN echo "Downloading ${ENERGYPLUS_DOWNLOAD_URL}" && \
+    curl -SLO "${ENERGYPLUS_DOWNLOAD_URL}" && \
+    tar -xzf "${ENERGYPLUS_DOWNLOAD_FILENAME}" && \
+    mv "${ENERGYPLUS_DOWNLOAD_BASENAME}" "${ENERGYPLUS_INSTALL_ROOT}" && \
+    rm "${ENERGYPLUS_DOWNLOAD_FILENAME}"
+
+RUN cd "${ENERGYPLUS_INSTALL_ROOT}" && \
+    chmod +x energyplus && \
+    ln -sf energyplus EnergyPlus && \
+    rm -rf DataSets Documentation ExampleFiles WeatherData MacroDataSets \
+    workflows PostProcess/convertESOMTRpgm \
+    PostProcess/EP-Compare PreProcess/FMUParser \
+    PreProcess/ParametricPreProcessor
+
+FROM python:3.12-slim
+
+ENV UV_LINK_MODE=copy \
+    UV_COMPILE_BYTECODE=1 \
+    UV_PYTHON_CACHE_DIR=/root/.cache/uv/python
 
 WORKDIR /app
 
-# Install system dependencies
-RUN apt-get update && apt-get install -y \
+COPY --from=ghcr.io/astral-sh/uv:latest /uv /usr/local/bin/uv
+
+RUN --mount=type=cache,target=/root/.cache \
+    --mount=type=bind,source=pyproject.toml,target=pyproject.toml \
+    --mount=type=bind,source=uv.lock,target=uv.lock \
+    uv sync --frozen --no-dev --no-install-workspace
+
+ARG ENERGYPLUS_VERSION=23.2.0
+ENV ENERGYPLUS_ROOT=/opt/energyplus
+ENV ENERGYPLUS_INSTALL_DIR=/opt/energyplus
+ENV ENERGYPLUS_EXECUTABLE=/opt/energyplus/energyplus
+ENV PATH="/opt/energyplus:/app/bin:${PATH}"
+
+# Install runtime dependencies for EnergyPlus and system tools
+RUN apt-get update && apt-get install -y --no-install-recommends \
+    libexpat1 \
+    libgomp1 \
+    libx11-6 \
     && rm -rf /var/lib/apt/lists/*
 
-# Install uv
-RUN pip install uv
+# Copy EnergyPlus build artifacts
+COPY --from=energyplus /opt/energyplus /opt/energyplus
 
 # Copy workspace files
 COPY pyproject.toml uv.lock ./
-COPY libs/ ./libs/
-COPY apps/worker/ ./apps/worker/
+COPY libs/core/ ./libs/core/
 COPY apps/simulator/ ./apps/simulator/
+COPY apps/worker/ ./apps/worker/
 
 # Install dependencies
-RUN cd apps/worker && uv sync
+RUN --mount=type=cache,target=/root/.cache/uv \
+    uv sync --frozen --no-dev --directory apps/worker
 
-# Run worker
-CMD ["uv", "run", "--directory", "apps/worker", "celery", "-A", "worker.celery_app", "worker", "--loglevel=info"]
+# Add virtual environment to PATH
+ENV PATH="/app/.venv/bin:$PATH"
+
+# Set working directory to the app
+WORKDIR /app/apps/worker
+
+# Run worker (directly from .venv, no uv run)
+CMD ["celery", "-A", "worker.celery_app", "worker", "--loglevel=info"]

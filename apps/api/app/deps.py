@@ -1,35 +1,34 @@
 """FastAPI dependencies for dependency injection."""
 
 from collections.abc import Generator
-from typing import Annotated, Any, Protocol
+from typing import TYPE_CHECKING, Annotated
 
 from celery import Celery
 from fastapi import Depends, HTTPException, status
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
-from redis import Redis
 from sqlmodel import Session
 
 from app.auth import InvalidTokenError, UserClaims, verify_token
 from core.config import Settings, get_settings
 from core.db import get_session
 
+if TYPE_CHECKING:
+    from redis import Redis
+else:
+    from redis import Redis
+
 # Security scheme (optional JWT bearer)
 security = HTTPBearer(auto_error=False)
 
 
-class SupportsRedis(Protocol):  # minimal protocol for our usage
-    def ping(self) -> Any: ...  # noqa: D401
-    def close(self) -> None: ...
-
-
-def get_redis() -> Generator[SupportsRedis, None, None]:
-    """Get Redis client implementing SupportsRedis."""
+def get_redis() -> Generator["Redis[str]", None, None]:
+    """Get Redis client."""
     settings = get_settings()
     client = Redis.from_url(str(settings.redis_url), decode_responses=True)
     try:
         yield client
     finally:
-        client.close()  # type: ignore[no-untyped-call]
+        client.close()
 
 
 def get_celery_app() -> Celery:
@@ -67,7 +66,7 @@ async def get_current_user(
 
 # Type aliases for dependency injection
 DBSession = Annotated[Session, Depends(get_session)]
-RedisClient = Annotated[SupportsRedis, Depends(get_redis)]
+RedisClient = Annotated["Redis[str]", Depends(get_redis)]
 CeleryApp = Annotated[Celery, Depends(get_celery_app)]
 CurrentUser = Annotated[UserClaims | None, Depends(get_current_user)]
 AppSettings = Annotated[Settings, Depends(get_settings)]

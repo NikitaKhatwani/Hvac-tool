@@ -97,4 +97,5 @@ class HealthResponse(BaseModel):
     status: str
     db: str | None = None
     redis: str | None = None
+    worker: str | None = None
     timestamp: datetime

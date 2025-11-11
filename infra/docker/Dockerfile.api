@@ -1,22 +1,39 @@
-FROM python:3.11-slim
+FROM python:3.12-slim AS uv-deps
+
+ENV UV_LINK_MODE=copy \
+    UV_COMPILE_BYTECODE=1 \
+    UV_PYTHON_CACHE_DIR=/root/.cache/uv/python
 
 WORKDIR /app
 
-# Install system dependencies
-RUN apt-get update && apt-get install -y \
-    curl \
+RUN apt-get update \
+    && apt-get install -y --no-install-recommends curl \
     && rm -rf /var/lib/apt/lists/*
 
-# Install uv
-RUN pip install uv
+COPY --from=ghcr.io/astral-sh/uv:latest /uv /usr/local/bin/uv
 
-# Copy workspace files
+RUN --mount=type=cache,target=/root/.cache \
+    --mount=type=bind,source=pyproject.toml,target=pyproject.toml \
+    --mount=type=bind,source=uv.lock,target=uv.lock \
+    uv sync --frozen --no-dev --no-install-workspace
+
+# Copy project sources
 COPY pyproject.toml uv.lock ./
-COPY libs/ ./libs/
-COPY apps/api/ ./apps/api/
+ADD libs/core ./libs/core
+ADD apps/weather/ ./apps/weather/
+ADD apps/api/ ./apps/api/
+COPY migrations/ ./migrations/
+COPY scripts/ ./scripts/
 
-# Install dependencies
-RUN cd apps/api && uv sync
+# Link workspace packages into the existing environment
+RUN --mount=type=cache,target=/root/.cache/uv \
+    uv sync --frozen --no-dev --directory apps/api
+
+# Add virtual environment to PATH
+ENV PATH="/app/.venv/bin:$PATH"
+
+# Set working directory to the app
+WORKDIR /app/apps/api
 
 # Expose port
 EXPOSE 8000
@@ -25,5 +42,5 @@ EXPOSE 8000
 HEALTHCHECK --interval=30s --timeout=10s --start-period=5s --retries=3 \
     CMD curl -f http://localhost:8000/healthz || exit 1
 
-# Run application
-CMD ["uv", "run", "--directory", "apps/api", "uvicorn", "app.main:app", "--host", "0.0.0.0", "--port", "8000"]
+# Run application (directly from .venv, no uv run)
+CMD ["uvicorn", "app.main:app", "--host", "0.0.0.0", "--port", "8000"]
