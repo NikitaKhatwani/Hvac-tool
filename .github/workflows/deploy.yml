@@ -68,7 +68,7 @@ jobs:
       - name: Deploy StorageStack (creates ECR repos if needed)
         working-directory: infra/cdk
         run: |
-          uv run --package infra-cdk cdk deploy "*StorageStack" \
+          uv run --package infra-cdk --directory infra/cdk cdk deploy "*StorageStack" \
             --require-approval never \
             --context environment=${{ inputs.environment }}
 
@@ -158,7 +158,7 @@ jobs:
       - name: CDK Synth
         working-directory: infra/cdk
         run: |
-          uv run --package infra-cdk cdk synth \
+          uv run --package infra-cdk --directory infra/cdk cdk synth \
             --context environment=${{ inputs.environment }} \
             --context use_prebuilt_images=true
 
@@ -166,7 +166,7 @@ jobs:
         if: inputs.environment == 'dev'
         working-directory: infra/cdk
         run: |
-          uv run --package infra-cdk cdk deploy --all \
+          uv run --package infra-cdk --directory infra/cdk cdk deploy --all \
             --require-approval never \
             --context environment=${{ inputs.environment }} \
             --context use_prebuilt_images=true
@@ -175,7 +175,7 @@ jobs:
         if: inputs.environment == 'prod'
         working-directory: infra/cdk
         run: |
-          uv run --package infra-cdk cdk deploy --all \
+          uv run --package infra-cdk --directory infra/cdk cdk deploy --all \
             --require-approval never \
             --context environment=${{ inputs.environment }} \
             --context use_prebuilt_images=true
