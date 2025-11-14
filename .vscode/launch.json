@@ -20,7 +20,8 @@
         "REDIS_URL": "redis://localhost:6379/0",
         "CELERY_BROKER_URL": "redis://localhost:6379/0",
         "CELERY_RESULT_BACKEND": "redis://localhost:6379/0",
-        "LOG_LEVEL": "DEBUG"
+        "LOG_LEVEL": "DEBUG",
+        "AUTH_ENABLED": "false"
       },
       "console": "integratedTerminal",
       "justMyCode": false,
@@ -45,7 +46,8 @@
         "CELERY_BROKER_URL": "redis://localhost:6379/0",
         "CELERY_RESULT_BACKEND": "redis://localhost:6379/0",
         "LOG_LEVEL": "DEBUG",
-        "OBJC_DISABLE_INITIALIZE_FORK_SAFETY": "YES"
+        "OBJC_DISABLE_INITIALIZE_FORK_SAFETY": "YES",
+        "AUTH_ENABLED": "false"
       },
       "console": "integratedTerminal",
       "justMyCode": false,
@@ -65,7 +67,8 @@
       "cwd": "${workspaceFolder}/apps/ui",
       "env": {
         "API_HOST": "localhost",
-        "API_PORT": "8000"
+        "API_PORT": "8000",
+        "AUTH_ENABLED": "false"
       },
       "console": "integratedTerminal",
       "justMyCode": false,
