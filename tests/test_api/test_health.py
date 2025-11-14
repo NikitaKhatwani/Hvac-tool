@@ -116,7 +116,9 @@ def test_health_check_worker_unexpected_error(client: TestClient, mock_celery: M
     assert data["worker"] == "unavailable"
 
 
-def test_health_check_worker_caching(client: TestClient, mock_celery: MagicMock):
+def test_health_check_worker_caching(
+    client: TestClient, mock_celery: MagicMock, mock_redis: MagicMock
+):
     """Test that worker health check results are cached to prevent queue pollution."""
     # Mock the Celery task result
     mock_result = MagicMock()
@@ -129,11 +131,19 @@ def test_health_check_worker_caching(client: TestClient, mock_celery: MagicMock)
     }
     mock_celery.send_task.return_value = mock_result
 
-    # First request - should hit the worker
+    # Configure Redis mock to simulate caching behavior:
+    # First call: cache miss (returns None), then cache is written via setex
+    # Second+ calls: cache hit (returns cached value)
+    cache_value = "EnergyPlus, Version 24.1.0"
+    mock_redis.get.side_effect = [None, cache_value, cache_value]
+
+    # First request - should hit the worker (cache miss)
     response1 = client.get("/healthz")
     assert response1.status_code == 200
     assert "EnergyPlus, Version 24.1.0" in response1.json()["worker"]
     assert mock_celery.send_task.call_count == 1
+    # Verify cache was written
+    assert mock_redis.setex.call_count == 1
 
     # Second request immediately after - should use cache (no new task)
     response2 = client.get("/healthz")
