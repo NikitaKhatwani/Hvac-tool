@@ -1,0 +1,18 @@
+# act configuration file example
+# Copy this file to .actrc and customize for your environment
+# See https://nektosact.com/usage/index.html for more options
+
+# Use larger container with more tools
+-P ubuntu-latest=catthehacker/ubuntu:act-latest
+
+# Use .secrets file for secrets
+--secret-file .secrets
+
+# Enable offline mode to use cached actions
+--action-offline-mode
+
+# Uncomment for M-series Macs to force amd64 architecture:
+# --container-architecture linux/amd64
+
+# Uncomment for verbose output:
+# --verbose

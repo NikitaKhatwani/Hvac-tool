@@ -58,6 +58,10 @@ dmypy.json
 .env.local
 .env.*.local
 
+# act (local GitHub Actions runner)
+.secrets
+.actrc
+
 # Database
 *.db
 *.sqlite

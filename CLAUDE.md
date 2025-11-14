@@ -130,6 +130,17 @@ make format       # Auto-format code (uv run ruff check --fix . && ruff format .
 make type         # Run pyright type checking (uv run pyright)
 ```
 
+### Testing CI/CD Workflows Locally
+
+```bash
+act push -j lint        # Test lint job locally
+act push -j type-check  # Test type-check job locally
+act push -j test --matrix energyplus:without  # Test without EnergyPlus
+act push                # Test all CI jobs
+```
+
+See [docs/WORKFLOW_TESTING.md](docs/WORKFLOW_TESTING.md) for comprehensive workflow testing guide.
+
 ### Running Individual Tests
 
 ```bash
