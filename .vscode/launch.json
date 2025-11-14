@@ -86,7 +86,10 @@
       "cwd": "${workspaceFolder}/apps/simulator",
       "console": "integratedTerminal",
       "justMyCode": false,
-      "python": "${workspaceFolder}/.venv/bin/python"
+      "python": "${workspaceFolder}/.venv/bin/python",
+      "env": {
+          "artifacts_base_path": "${workspaceFolder}/artifacts"
+      }
     },
     {
       "name": "Debug Current Test File",

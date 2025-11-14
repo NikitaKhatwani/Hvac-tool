@@ -26,6 +26,14 @@ class Run(SQLModel, table=True):
         - failed: Simulation failed with error
         - cancelling: Cancellation requested, worker terminating
         - cancelled: Successfully cancelled by user
+
+    metrics structure (for multi-RunPeriod support):
+        {
+            "RunPeriod1": {"floor_area_m2": X, "total_site_energy_kwh_yr": Y, ...},
+            "RunPeriod2": {...},
+            ...
+        }
+        For single RunPeriod, keys are the RunPeriod name from IDF (typically "Annual")
     """
 
     __tablename__: ClassVar[str] = "runs"  # pyright: ignore[reportIncompatibleVariableOverride]
@@ -45,18 +53,39 @@ class Run(SQLModel, table=True):
 
 
 class ZoneResult(SQLModel, table=True):
-    """Thermal performance metrics for a specific zone."""
+    """Thermal performance metrics for a specific zone.
+
+    Zone types:
+        - core: Interior zones
+        - perimeter: Perimeter zones
+        - building: Whole-building aggregate (special record)
+
+    demand_bins structure:
+        {
+            "fahrenheit": {"32_to_41F": {"heating_kwh": X, "cooling_kwh": Y}, ...},  # 9°F bins
+            "celsius": {"0_to_5C": {"heating_kwh": X, "cooling_kwh": Y}, ...}  # 5°C bins
+        }
+
+    monthly_eflh structure:
+        {
+            "january": {"heating_eflh": X, "cooling_eflh": Y},
+            "february": {...},
+            ...
+        }
+    """
 
     __tablename__: ClassVar[str] = "zone_results"  # pyright: ignore[reportIncompatibleVariableOverride]
 
     id: int | None = Field(default=None, primary_key=True)
     run_id: UUID = Field(foreign_key="runs.id", index=True)
-    zone_type: str = Field(index=True)  # core, perimeter
+    run_period_name: str = Field(default="Annual", index=True)
+    zone_type: str = Field(index=True)  # core, perimeter, building
     zone_name: str = Field(default="")
     peak_heat_w: float = Field(default=0.0)  # W
     peak_cool_w: float = Field(default=0.0)  # W
     eui_kwh_per_m2_per_year: float = Field(default=0.0)  # kWh/m²/yr
     demand_bins: dict[str, Any] = Field(default_factory=dict, sa_column=Column(JSON))
+    monthly_eflh: dict[str, Any] = Field(default_factory=dict, sa_column=Column(JSON))
     run: Run | None = Relationship(back_populates="zone_results")
 
 

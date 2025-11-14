@@ -22,11 +22,16 @@ async def get_timeseries(
     db: DBSession,
     user: CurrentUser,
     settings: AppSettings,
+    run_period_name: str | None = None,
 ) -> dict[str, Any]:
     """
     Get timeseries data for a simulation run.
 
     Returns hourly energy consumption, zone temperatures, and heating/cooling loads.
+
+    Args:
+        run_id: UUID of the simulation run
+        run_period_name: Optional RunPeriod name to filter by (defaults to first available)
     """
     # Verify run exists and is completed
     run = db.get(Run, run_id)
@@ -64,7 +69,7 @@ async def get_timeseries(
         # Import here to avoid circular dependency
         from simulator.parsing import parse_timeseries_from_sql
 
-        timeseries_data = parse_timeseries_from_sql(sql_path)
+        timeseries_data = parse_timeseries_from_sql(sql_path, run_period_name=run_period_name)
 
         if not timeseries_data:
             raise HTTPException(
@@ -75,6 +80,7 @@ async def get_timeseries(
         logger.info(
             "timeseries_retrieved",
             run_id=str(run_id),
+            run_period_name=run_period_name or "first_available",
             data_points=len(timeseries_data.get("energy_consumption", [])),
         )
 

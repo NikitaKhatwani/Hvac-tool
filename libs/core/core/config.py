@@ -1,7 +1,6 @@
 """Configuration management using pydantic-settings."""
 
 import json
-from pathlib import Path
 from urllib.parse import quote
 
 from pydantic import DirectoryPath, Field, PostgresDsn, RedisDsn, field_validator
@@ -31,7 +30,7 @@ class Settings(BaseSettings):
     )
 
     # API
-    api_host: str = Field(default="0.0.0.0", description="API host")
+    api_host: str = Field(default="localhost", description="API host")
     api_port: int = Field(default=8000, description="API port")
     api_cors_origins: list[str] = Field(
         default=["http://localhost:8501"],
@@ -68,7 +67,7 @@ class Settings(BaseSettings):
         description="Simulation timeout in seconds",
     )
     artifacts_base_path: DirectoryPath = Field(
-        default=Path("/tmp"),
+        default=...,
         description="Base path for artifacts (weather files, simulations). Use absolute path for production/cloud deployments (e.g., /mnt/efs/artifacts)",
     )
     artifacts_retention_days_cancelled: int = Field(

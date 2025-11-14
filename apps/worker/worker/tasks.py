@@ -212,16 +212,22 @@ def store_artifacts(session: Any, run: Run, output_dir: Path) -> None:
 
 
 def store_zone_results(session: Any, run: Run, zones: list[dict[str, Any]]) -> None:
-    """Store zone thermal performance results."""
+    """
+    Store zone thermal performance results.
+
+    Supports multiple RunPeriods - each zone record includes run_period_name field.
+    """
     for zone_data in zones:
         zone_result = ZoneResult(
             run_id=run.id,
+            run_period_name=zone_data.get("run_period_name", "Annual"),
             zone_type=zone_data.get("zone_type", "unknown"),
             zone_name=zone_data.get("zone_name", ""),
             peak_heat_w=zone_data.get("peak_heat_w", 0.0),
             peak_cool_w=zone_data.get("peak_cool_w", 0.0),
             eui_kwh_per_m2_per_year=zone_data.get("eui_kwh_per_m2_per_year", 0.0),
             demand_bins=zone_data.get("demand_bins", {}),
+            monthly_eflh=zone_data.get("monthly_eflh", {}),
         )
         session.add(zone_result)
 
@@ -338,7 +344,7 @@ def check_energyplus_version() -> dict[str, Any]:
     last_error: str | None = None
     for executable in executable_candidates:
         try:
-            result = subprocess.run(
+            result = subprocess.run(  # noqa: S603
                 [str(executable), "--version"],
                 capture_output=True,
                 timeout=5,

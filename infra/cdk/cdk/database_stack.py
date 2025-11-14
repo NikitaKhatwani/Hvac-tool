@@ -59,7 +59,7 @@ class DatabaseStack(Stack):
             secret_name=f"{project_name}/{environment_name}/database",
             description=f"Database credentials for {project_name} {environment_name}",
             generate_secret_string=secretsmanager.SecretStringGenerator(
-                secret_string_template='{"username": "postgres"}',
+                secret_string_template='{"username": "postgres"}',  # noqa: S106
                 generate_string_key="password",
                 exclude_characters='"@/\\',
                 password_length=32,

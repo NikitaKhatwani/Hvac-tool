@@ -60,15 +60,21 @@ class RunResponse(BaseModel):
 
 
 class ZoneResultResponse(BaseModel):
-    """Response for zone thermal performance."""
+    """Response for zone thermal performance.
+
+    Includes monthly EFLH and temperature-binned energy data.
+    Supports multiple RunPeriods via run_period_name field.
+    """
 
     run_id: UUID
+    run_period_name: str
     zone_type: str
     zone_name: str
     peak_heat_w: float
     peak_cool_w: float
     eui_kwh_per_m2_per_year: float
     demand_bins: dict[str, Any]
+    monthly_eflh: dict[str, Any]
 
 
 class ArtifactResponse(BaseModel):

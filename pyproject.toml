@@ -55,8 +55,12 @@ select = [
     "C4",  # flake8-comprehensions
     "SIM", # flake8-simplify
     "TCH", # flake8-type-checking
+    "S",   # bandit security lints
 ]
 ignore = ["E501"]  # line too long (handled by formatter)
+
+[tool.ruff.lint.extend-per-file-ignores]
+"tests/**/*.py" = ["S101"]
 
 [tool.ruff.lint.isort]
 known-first-party = ["core", "app", "worker", "simulator", "ui", "infra-cdk"]

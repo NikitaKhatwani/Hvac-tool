@@ -19,11 +19,21 @@ async def list_zone_results(
     user: CurrentUser,
     settings: AppSettings,
     run_id: UUID | None = None,
+    run_period: str | None = None,
     zone_type: str | None = None,
     skip: int = 0,
     limit: int = 100,
 ) -> list[ZoneResult]:
-    """Query zone thermal performance results with filters."""
+    """
+    Query zone thermal performance results with filters.
+
+    Args:
+        run_id: Filter by specific run ID
+        run_period: Filter by RunPeriod name (e.g., "Annual", "Winter")
+        zone_type: Filter by zone type (core, perimeter, building)
+        skip: Pagination offset
+        limit: Maximum results to return
+    """
     query = select(ZoneResult)
 
     if run_id:
@@ -33,6 +43,8 @@ async def list_zone_results(
         if not user_has_run_access(user, run, settings=settings):
             raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Not authorized")
         query = query.where(ZoneResult.run_id == run_id)
+    if run_period:
+        query = query.where(ZoneResult.run_period_name == run_period)
     if zone_type:
         query = query.where(ZoneResult.zone_type == zone_type)
 

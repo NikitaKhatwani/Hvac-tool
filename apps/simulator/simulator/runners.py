@@ -128,6 +128,18 @@ def run_simulation(
         idf_path.write_text(idf_content)
         logger.info("idf_generated", path=str(idf_path))
 
+        # Validate IDF for required output variables
+        if progress_callback:
+            progress_callback(6.0, "Validating IDF...")
+
+        if cancellation_check and cancellation_check():
+            raise CancellationError("Simulation cancelled during validation")
+
+        from simulator.validation import validate_and_raise
+
+        validate_and_raise(idf_path)  # Validates all features
+        logger.info("idf_validation_passed", path=str(idf_path))
+
         # Run EnergyPlus with progress tracking and cancellation support
         result = run_energyplus(
             idf_path=idf_path,
@@ -138,8 +150,14 @@ def run_simulation(
             cancellation_check=cancellation_check,
         )
 
-        # Parse results
-        metrics, zones = parse_results(output_path)
+        # Parse results with progress reporting
+        if progress_callback:
+            progress_callback(95.0, "Parsing simulation results...")
+
+        metrics, zones = parse_results(output_path, progress_callback=progress_callback)
+
+        if progress_callback:
+            progress_callback(100.0, "Simulation complete")
 
         return {
             "status": "completed",
@@ -168,7 +186,7 @@ def run_simulation(
 def is_energyplus_available(executable: str) -> bool:
     """Check if EnergyPlus is available."""
     try:
-        subprocess.run(
+        subprocess.run(  # noqa: S603
             [executable, "--version"],
             capture_output=True,
             timeout=5,

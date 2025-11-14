@@ -118,19 +118,19 @@ INSERT INTO ReportDataDictionary VALUES (3, 0, NULL, NULL, 'Zone Timestep', 'Per
     random.seed(42)  # Consistent mock data
     for hour in range(1, 25):
         # Insert time entry
-        mock_sql += f"INSERT INTO Time VALUES ({hour}, 2024, 1, 1, {hour}, 0, 0, 60, 1, 1, 'Monday', 1, 0);\n"
+        mock_sql += f"INSERT INTO Time VALUES ({hour}, 2024, 1, 1, {hour}, 0, 0, 60, 1, 1, 'Monday', 1, 0);\n"  # noqa: S608
 
         # Mock electricity demand (50-150 kW varying by hour)
         electricity = 80000 + 40000 * (0.5 + 0.5 * (hour % 12) / 12)  # W
-        mock_sql += f"INSERT INTO ReportData VALUES ({hour}, {hour}, 1, {electricity:.2f});\n"
+        mock_sql += f"INSERT INTO ReportData VALUES ({hour}, {hour}, 1, {electricity:.2f});\n"  # noqa: S608
 
         # Mock core zone temperature (20-24°C)
-        core_temp = 21 + 2 * random.random()
-        mock_sql += f"INSERT INTO ReportData VALUES ({24 + hour}, {hour}, 2, {core_temp:.2f});\n"
+        core_temp = 21 + 2 * random.random()  # noqa: S311
+        mock_sql += f"INSERT INTO ReportData VALUES ({24 + hour}, {hour}, 2, {core_temp:.2f});\n"  # noqa: S608
 
         # Mock perimeter zone temperature (19-25°C - wider range)
-        perim_temp = 20 + 4 * random.random()
-        mock_sql += f"INSERT INTO ReportData VALUES ({48 + hour}, {hour}, 3, {perim_temp:.2f});\n"
+        perim_temp = 20 + 4 * random.random()  # noqa: S311
+        mock_sql += f"INSERT INTO ReportData VALUES ({48 + hour}, {hour}, 3, {perim_temp:.2f});\n"  # noqa: S608
 
     (output_path / "eplusout.sql").write_text(mock_sql)
     (output_path / "eplusout.err").write_text("EnergyPlus Completed Successfully\n")

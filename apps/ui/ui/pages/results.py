@@ -62,38 +62,60 @@ try:
     if status != "completed":
         st.info(f"Simulation is {status}. Results will appear when completed.")
 
-    # Display metrics
+    # RunPeriod selector
     metrics = run.get("metrics", {})
-    if metrics:
-        st.subheader("🎯 Overall Metrics")
-        cols = st.columns(3)
-        with cols[0]:
-            st.metric(
-                "Total EUI",
-                f"{metrics.get('total_eui_kwh_m2_yr', 0):.1f} kWh/m²/yr",
+    if isinstance(metrics, dict) and metrics:
+        run_periods = list(metrics.keys())
+
+        # If multiple RunPeriods, show selector
+        if len(run_periods) > 1:
+            st.subheader("🗓️ Run Period Selection")
+            selected_period = st.selectbox(
+                "Select Run Period",
+                options=run_periods,
+                help="Select which simulation period to view",
             )
-        with cols[1]:
-            st.metric(
-                "Total Site Energy",
-                f"{metrics.get('total_site_energy_kwh_yr', 0):.0f} kWh/yr",
-            )
-        with cols[2]:
-            st.metric(
-                "Floor Area",
-                f"{metrics.get('floor_area_m2', 0):.0f} m²",
-            )
+        else:
+            selected_period = run_periods[0]
+
+        # Display metrics for selected RunPeriod
+        period_metrics = metrics.get(selected_period, {})
+        if period_metrics:
+            st.subheader(f"🎯 Overall Metrics ({selected_period})")
+            cols = st.columns(3)
+            with cols[0]:
+                st.metric(
+                    "Total EUI",
+                    f"{period_metrics.get('total_eui_kwh_m2_yr', 0):.1f} kWh/m²/yr",
+                )
+            with cols[1]:
+                st.metric(
+                    "Total Site Energy",
+                    f"{period_metrics.get('total_site_energy_kwh_yr', 0):.0f} kWh/yr",
+                )
+            with cols[2]:
+                st.metric(
+                    "Floor Area",
+                    f"{period_metrics.get('floor_area_m2', 0):.0f} m²",
+                )
+    else:
+        selected_period = "Annual"  # Default fallback
 
     # Fetch and display zone results
     with st.spinner("Loading zone results..."):
-        zones = client.get_zone_results(run_id)
+        all_zones = client.get_zone_results(run_id)
+
+    # Filter zones by selected RunPeriod
+    zones = [z for z in all_zones if z.get("run_period_name") == selected_period]
 
     if zones:
-        st.subheader("🏢 Zone Performance")
+        st.subheader(f"🏢 Zone Performance ({selected_period})")
 
         # Create zone comparison dataframe
         zone_df = pd.DataFrame(
             [
                 {
+                    "Run Period": z.get("run_period_name", "Annual"),
                     "Zone": z.get("zone_name", "Unknown"),
                     "Type": z.get("zone_type", "unknown"),
                     "Peak Heating (kW)": z.get("peak_heat_w", 0) / 1000,
@@ -144,26 +166,154 @@ try:
         )
         st.plotly_chart(fig_eui, use_container_width=True)
 
-        # Demand bins (if available)
-        if zones and "demand_bins" in zones[0]:
-            st.subheader("Demand Distribution (Core vs Perimeter)")
-            core_zones = [z for z in zones if z.get("zone_type") == "core"]
-            perimeter_zones = [z for z in zones if z.get("zone_type") == "perimeter"]
+        # Monthly EFLH visualization
+        st.subheader("📅 Monthly Equivalent Full-Load Hours (EFLH)")
 
-            if core_zones and perimeter_zones:
-                col_a, col_b = st.columns(2)
+        # Get whole-building data
+        building_zone = next((z for z in zones if z.get("zone_type") == "building"), None)
 
-                with col_a:
-                    st.write("**Core Zone Demand Bins**")
-                    core_bins = core_zones[0].get("demand_bins", {})
-                    if core_bins:
-                        st.bar_chart(core_bins)
+        if building_zone and building_zone.get("monthly_eflh"):
+            monthly_eflh = building_zone["monthly_eflh"]
 
-                with col_b:
-                    st.write("**Perimeter Zone Demand Bins**")
-                    perimeter_bins = perimeter_zones[0].get("demand_bins", {})
-                    if perimeter_bins:
-                        st.bar_chart(perimeter_bins)
+            # Create dataframe for monthly EFLH
+            eflh_data = []
+            for month_name, values in monthly_eflh.items():
+                eflh_data.append(
+                    {
+                        "Month": month_name.capitalize(),
+                        "Heating EFLH": values.get("heating_eflh", 0),
+                        "Cooling EFLH": values.get("cooling_eflh", 0),
+                    }
+                )
+
+            eflh_df = pd.DataFrame(eflh_data)
+
+            # Create grouped bar chart
+            fig_eflh = go.Figure()
+            fig_eflh.add_trace(
+                go.Bar(
+                    name="Heating EFLH",
+                    x=eflh_df["Month"],
+                    y=eflh_df["Heating EFLH"],
+                    marker_color="indianred",
+                )
+            )
+            fig_eflh.add_trace(
+                go.Bar(
+                    name="Cooling EFLH",
+                    x=eflh_df["Month"],
+                    y=eflh_df["Cooling EFLH"],
+                    marker_color="lightblue",
+                )
+            )
+            fig_eflh.update_layout(
+                barmode="group",
+                yaxis_title="Equivalent Full-Load Hours",
+                xaxis_title="Month",
+                height=400,
+            )
+            st.plotly_chart(fig_eflh, use_container_width=True)
+        else:
+            st.info("Monthly EFLH data not available")
+
+        # Temperature bins visualization
+        st.subheader("🌡️ Energy by Outdoor Temperature")
+
+        if building_zone and building_zone.get("demand_bins"):
+            demand_bins = building_zone["demand_bins"]
+
+            # Create tabs for Fahrenheit and Celsius
+            tab_f, tab_c = st.tabs(["Fahrenheit", "Celsius"])
+
+            with tab_f:
+                fahrenheit_bins = demand_bins.get("fahrenheit", {})
+                if fahrenheit_bins:
+                    # Extract data
+                    f_data = []
+                    for bin_key, values in fahrenheit_bins.items():
+                        f_data.append(
+                            {
+                                "Temperature Range": bin_key.replace("_to_", " to "),
+                                "Heating (kWh)": values.get("heating_kwh", 0),
+                                "Cooling (kWh)": values.get("cooling_kwh", 0),
+                            }
+                        )
+
+                    f_df = pd.DataFrame(f_data)
+
+                    # Create stacked bar chart
+                    fig_f = go.Figure()
+                    fig_f.add_trace(
+                        go.Bar(
+                            name="Heating",
+                            x=f_df["Temperature Range"],
+                            y=f_df["Heating (kWh)"],
+                            marker_color="indianred",
+                        )
+                    )
+                    fig_f.add_trace(
+                        go.Bar(
+                            name="Cooling",
+                            x=f_df["Temperature Range"],
+                            y=f_df["Cooling (kWh)"],
+                            marker_color="lightblue",
+                        )
+                    )
+                    fig_f.update_layout(
+                        barmode="stack",
+                        yaxis_title="Energy (kWh)",
+                        xaxis_title="Outdoor Temperature Range",
+                        height=500,
+                    )
+                    st.plotly_chart(fig_f, use_container_width=True)
+                else:
+                    st.info("Fahrenheit bin data not available")
+
+            with tab_c:
+                celsius_bins = demand_bins.get("celsius", {})
+                if celsius_bins:
+                    # Extract data
+                    c_data = []
+                    for bin_key, values in celsius_bins.items():
+                        c_data.append(
+                            {
+                                "Temperature Range": bin_key.replace("_to_", " to "),
+                                "Heating (kWh)": values.get("heating_kwh", 0),
+                                "Cooling (kWh)": values.get("cooling_kwh", 0),
+                            }
+                        )
+
+                    c_df = pd.DataFrame(c_data)
+
+                    # Create stacked bar chart
+                    fig_c = go.Figure()
+                    fig_c.add_trace(
+                        go.Bar(
+                            name="Heating",
+                            x=c_df["Temperature Range"],
+                            y=c_df["Heating (kWh)"],
+                            marker_color="indianred",
+                        )
+                    )
+                    fig_c.add_trace(
+                        go.Bar(
+                            name="Cooling",
+                            x=c_df["Temperature Range"],
+                            y=c_df["Cooling (kWh)"],
+                            marker_color="lightblue",
+                        )
+                    )
+                    fig_c.update_layout(
+                        barmode="stack",
+                        yaxis_title="Energy (kWh)",
+                        xaxis_title="Outdoor Temperature Range",
+                        height=500,
+                    )
+                    st.plotly_chart(fig_c, use_container_width=True)
+                else:
+                    st.info("Celsius bin data not available")
+        else:
+            st.info("Temperature bin data not available")
 
     # Artifacts section
     st.subheader("📦 Artifacts")

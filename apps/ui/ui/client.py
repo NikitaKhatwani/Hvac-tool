@@ -91,9 +91,12 @@ class APIClient:
         result: list[dict[str, Any]] = response.json()
         return result
 
-    def get_timeseries(self, run_id: str) -> dict[str, Any]:
-        """Get timeseries data for a specific run."""
-        response = self.session.get(f"{self.base_url}/timeseries/{run_id}")
+    def get_timeseries(self, run_id: str, run_period_name: str | None = None) -> dict[str, Any]:
+        """Get timeseries data for a specific run, optionally filtered by RunPeriod."""
+        params = {}
+        if run_period_name:
+            params["run_period_name"] = run_period_name
+        response = self.session.get(f"{self.base_url}/timeseries/{run_id}", params=params)
         response.raise_for_status()
         result: dict[str, Any] = response.json()
         return result
