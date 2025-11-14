@@ -34,12 +34,12 @@ def parse_results(
     sql_path = output_dir / "eplusout.sql"
 
     if not sql_path.exists():
-        logger.warning("sql_output_not_found", path=str(sql_path))
+        logger.warning("sql_output_not_found", path=sql_path.as_posix())
         return {}, []
 
     try:
         # Connect to SQLite database
-        conn = sqlite3.connect(str(sql_path))
+        conn = sqlite3.connect(sql_path.as_posix())
 
         # Extract overall metrics (per RunPeriod)
         metrics = extract_overall_metrics(conn)
@@ -847,11 +847,11 @@ def parse_timeseries_from_sql(sql_path: Path, run_period_name: str | None = None
         Dictionary with timeseries arrays for energy, temperatures, and loads
     """
     if not sql_path.exists():
-        logger.warning("sql_file_not_found", path=str(sql_path))
+        logger.warning("sql_file_not_found", path=sql_path.as_posix())
         return {}
 
     try:
-        conn = sqlite3.connect(str(sql_path))
+        conn = sqlite3.connect(sql_path.as_posix())
 
         # Get available RunPeriods (Weather Run Periods only)
         run_periods_query = """
@@ -863,7 +863,7 @@ def parse_timeseries_from_sql(sql_path: Path, run_period_name: str | None = None
         run_periods_df = pd.read_sql_query(run_periods_query, conn)
 
         if run_periods_df.empty:
-            logger.warning("no_run_periods_found", path=str(sql_path))
+            logger.warning("no_run_periods_found", path=sql_path.as_posix())
             conn.close()
             return {}
 
