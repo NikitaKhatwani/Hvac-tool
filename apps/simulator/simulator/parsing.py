@@ -199,7 +199,7 @@ def calculate_monthly_eflh(
             JOIN Time t ON rd.TimeIndex = t.TimeIndex
             WHERE rd.ReportDataDictionaryIndex IN ({heating_placeholders})
                 AND t.EnvironmentPeriodIndex = ?
-                AND t.WarmupFlag = 0
+                AND (t.WarmupFlag = 0 OR t.WarmupFlag IS NULL)
             """  # noqa: S608
             heating_data = pd.read_sql_query(
                 heating_batch_query, conn, params=(*heating_idx_list, env_period_idx)
@@ -216,7 +216,7 @@ def calculate_monthly_eflh(
             JOIN Time t ON rd.TimeIndex = t.TimeIndex
             WHERE rd.ReportDataDictionaryIndex IN ({cooling_placeholders})
                 AND t.EnvironmentPeriodIndex = ?
-                AND t.WarmupFlag = 0
+                AND (t.WarmupFlag = 0 OR t.WarmupFlag IS NULL)
             """  # noqa: S608
             cooling_data = pd.read_sql_query(
                 cooling_batch_query, conn, params=(*cooling_idx_list, env_period_idx)
@@ -406,7 +406,7 @@ def calculate_temperature_bins(
         JOIN ReportData temp ON t.TimeIndex = temp.TimeIndex
         WHERE temp.ReportDataDictionaryIndex = ?
             AND t.EnvironmentPeriodIndex = ?
-            AND t.WarmupFlag = 0
+            AND (t.WarmupFlag = 0 OR t.WarmupFlag IS NULL)
         ORDER BY t.TimeIndex
         """
         timeseries_df = pd.read_sql_query(
@@ -914,14 +914,20 @@ def parse_timeseries_from_sql(sql_path: Path, run_period_name: str | None = None
         temp_vars = dict_df[
             dict_df["Name"].str.contains("Zone Mean Air Temperature", case=False, na=False)
         ]
+        # Search for heating variables (support both Ideal Loads and Air System)
         heat_vars = dict_df[
             dict_df["Name"].str.contains(
-                "Zone Ideal Loads Zone Total Heating", case=False, na=False
+                "Zone Ideal Loads Zone Total Heating|Zone Air System Sensible Heating",
+                case=False,
+                na=False,
             )
         ]
+        # Search for cooling variables (support both Ideal Loads and Air System)
         cool_vars = dict_df[
             dict_df["Name"].str.contains(
-                "Zone Ideal Loads Zone Total Cooling", case=False, na=False
+                "Zone Ideal Loads Zone Total Cooling|Zone Air System Sensible Cooling",
+                case=False,
+                na=False,
             )
         ]
 
@@ -948,7 +954,7 @@ def parse_timeseries_from_sql(sql_path: Path, run_period_name: str | None = None
             WHERE
                 rd.ReportDataDictionaryIndex = ?
                 AND t.EnvironmentPeriodIndex = ?
-                AND t.WarmupFlag = 0
+                AND (t.WarmupFlag = 0 OR t.WarmupFlag IS NULL)
             ORDER BY
                 rd.TimeIndex
             """
@@ -970,7 +976,7 @@ def parse_timeseries_from_sql(sql_path: Path, run_period_name: str | None = None
             WHERE
                 rd.ReportDataDictionaryIndex = ?
                 AND t.EnvironmentPeriodIndex = ?
-                AND t.WarmupFlag = 0
+                AND (t.WarmupFlag = 0 OR t.WarmupFlag IS NULL)
             ORDER BY
                 rd.TimeIndex
             """
@@ -991,7 +997,7 @@ def parse_timeseries_from_sql(sql_path: Path, run_period_name: str | None = None
             WHERE
                 rd.ReportDataDictionaryIndex = ?
                 AND t.EnvironmentPeriodIndex = ?
-                AND t.WarmupFlag = 0
+                AND (t.WarmupFlag = 0 OR t.WarmupFlag IS NULL)
             ORDER BY
                 rd.TimeIndex
             """
@@ -1012,7 +1018,7 @@ def parse_timeseries_from_sql(sql_path: Path, run_period_name: str | None = None
             WHERE
                 rd.ReportDataDictionaryIndex = ?
                 AND t.EnvironmentPeriodIndex = ?
-                AND t.WarmupFlag = 0
+                AND (t.WarmupFlag = 0 OR t.WarmupFlag IS NULL)
             ORDER BY
                 rd.TimeIndex
             """
