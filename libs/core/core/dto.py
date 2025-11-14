@@ -8,32 +8,51 @@ from pydantic import BaseModel, Field
 
 
 class SimulationParams(BaseModel):
-    """Parameters for an EnergyPlus simulation run."""
+    """Parameters for an EnergyPlus simulation run.
 
-    # Building geometry
-    floor_area_m2: float = Field(gt=0, description="Floor area in m²")
-    window_to_wall_ratio: float = Field(ge=0, le=1, description="Window-to-wall ratio (0-1)")
-    aspect_ratio: float = Field(gt=0, description="Length/width ratio")
-    orientation_deg: float = Field(ge=0, lt=360, description="Building orientation in degrees")
+    Focused on client-specified thermal and operational performance parameters.
+    Building geometry parameters have defaults to maintain template compatibility.
+    """
 
-    # Envelope
-    wall_u_value_w_per_m2_k: float = Field(gt=0, description="Wall U-value in W/m²K")
-    roof_u_value_w_per_m2_k: float = Field(gt=0, description="Roof U-value in W/m²K")
-    window_u_value_w_per_m2_k: float = Field(gt=0, description="Window U-value in W/m²K")
-    window_shgc: float = Field(ge=0, le=1, description="Solar heat gain coefficient")
-
-    # Systems
-    hvac_cop: float = Field(gt=0, description="HVAC coefficient of performance")
-    ventilation_rate_m3_per_s_per_person: float = Field(
-        ge=0, description="Ventilation rate in m³/s/person"
-    )
-
-    # Weather
+    # Weather (required)
     weather_file_id: str = Field(description="Weather file ID (UUID or WMO station code)")
 
-    # Additional metadata
-    climate_zone: str = Field(default="5A", description="ASHRAE climate zone")
-    building_type: str = Field(default="office", description="Building type")
+    # Envelope thermal performance
+    roof_u_value_w_per_m2_k: float = Field(gt=0, default=0.3, description="Roof U-value in W/m²·K")
+    wall_u_value_w_per_m2_k: float = Field(gt=0, default=0.5, description="Wall U-value in W/m²·K")
+
+    # Internal loads
+    lighting_power_density_w_per_m2: float = Field(
+        gt=0, default=10.0, description="Lighting power density in W/m²"
+    )
+    equipment_power_density_w_per_m2: float = Field(
+        gt=0, default=10.0, description="Equipment power density in W/m²"
+    )
+
+    # Ventilation and infiltration
+    infiltration_rate_m3_per_s_per_m2: float = Field(
+        ge=0, default=0.0003, description="Infiltration rate in m³/s per m² of exterior surface"
+    )
+    ventilation_rate_m3_per_s_per_m2: float = Field(
+        ge=0, default=0.003, description="Ventilation rate in m³/s per m² of floor area"
+    )
+
+    # HVAC setpoints (Celsius)
+    heating_setpoint_c: float = Field(default=21.0, description="Occupied heating setpoint in °C")
+    heating_setback_delta_c: float = Field(
+        default=-5.0, description="Heating setback delta in °C (typically negative)"
+    )
+    cooling_setpoint_c: float = Field(default=24.0, description="Occupied cooling setpoint in °C")
+    cooling_setback_delta_c: float = Field(
+        default=3.0, description="Cooling setback delta in °C (typically positive)"
+    )
+
+    # Building geometry (internal defaults for template compatibility)
+    floor_area_m2: float = Field(gt=0, default=1000.0, description="Floor area in m²")
+    aspect_ratio: float = Field(gt=0, default=1.5, description="Length/width ratio")
+    orientation_deg: float = Field(
+        ge=0, lt=360, default=0.0, description="Building orientation in degrees"
+    )
 
 
 class RunCreate(BaseModel):

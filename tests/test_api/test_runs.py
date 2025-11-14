@@ -43,20 +43,20 @@ def test_list_runs_empty(client: TestClient):
 
 
 def test_create_run(client: TestClient, weather_file: WeatherFile):
-    """Test creating a new simulation run."""
+    """Test creating a new simulation run with new client parameters."""
     params = {
         "params": {
-            "floor_area_m2": 1000.0,
-            "window_to_wall_ratio": 0.3,
-            "aspect_ratio": 1.5,
-            "orientation_deg": 0.0,
-            "wall_u_value_w_per_m2_k": 0.5,
-            "roof_u_value_w_per_m2_k": 0.3,
-            "window_u_value_w_per_m2_k": 2.0,
-            "window_shgc": 0.4,
-            "hvac_cop": 3.0,
-            "ventilation_rate_m3_per_s_per_person": 0.01,
             "weather_file_id": str(weather_file.id),
+            "roof_u_value_w_per_m2_k": 0.3,
+            "wall_u_value_w_per_m2_k": 0.5,
+            "lighting_power_density_w_per_m2": 10.0,
+            "equipment_power_density_w_per_m2": 10.0,
+            "infiltration_rate_m3_per_s_per_m2": 0.0003,
+            "ventilation_rate_m3_per_s_per_m2": 0.003,
+            "heating_setpoint_c": 21.0,
+            "heating_setback_delta_c": -5.0,
+            "cooling_setpoint_c": 24.0,
+            "cooling_setback_delta_c": 3.0,
         }
     }
 

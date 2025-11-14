@@ -32,7 +32,19 @@ def render_idf(params: dict[str, Any]) -> str:
     )
 
     # Load template
-    template = env.get_template("2ZoneDataCenterHVAC_wEconomizer.idf")
+    template = env.get_template("RefBldgWarehouseNew2004_Chicago.idf")
+
+    # Extract setpoint parameters (with defaults)
+    heating_setpoint_c = params.get("heating_setpoint_c", 21.0)
+    heating_setback_delta_c = params.get("heating_setback_delta_c", -5.0)
+    cooling_setpoint_c = params.get("cooling_setpoint_c", 24.0)
+    cooling_setback_delta_c = params.get("cooling_setback_delta_c", 3.0)
+
+    # Calculate occupied and unoccupied setpoints
+    heating_setpoint_occupied_c = heating_setpoint_c
+    heating_setpoint_unoccupied_c = heating_setpoint_c + heating_setback_delta_c
+    cooling_setpoint_occupied_c = cooling_setpoint_c
+    cooling_setpoint_unoccupied_c = cooling_setpoint_c + cooling_setback_delta_c
 
     # Add computed parameters
     context = {
@@ -40,6 +52,11 @@ def render_idf(params: dict[str, Any]) -> str:
         "perimeter_depth": 4.0,  # meters
         "floor_to_floor_height": 3.5,  # meters
         "num_floors": 1,
+        # Temperature setpoints in Celsius for EnergyPlus
+        "heating_setpoint_occupied_c": heating_setpoint_occupied_c,
+        "heating_setpoint_unoccupied_c": heating_setpoint_unoccupied_c,
+        "cooling_setpoint_occupied_c": cooling_setpoint_occupied_c,
+        "cooling_setpoint_unoccupied_c": cooling_setpoint_unoccupied_c,
     }
 
     # Render

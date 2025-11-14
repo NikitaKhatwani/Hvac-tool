@@ -19,19 +19,25 @@ def run_mock_simulation(params: dict[str, Any], output_path: Path) -> dict[str, 
 
     # Extract key parameters with defaults
     floor_area_m2 = params.get("floor_area_m2", 1000.0)
-    wwr = params.get("window_to_wall_ratio", 0.3)
     wall_u = params.get("wall_u_value_w_per_m2_k", 0.5)
-    window_u = params.get("window_u_value_w_per_m2_k", 2.0)
-    ventilation_rate = params.get("ventilation_rate_m3_per_s_per_person", 0.01)
-    hvac_cop = params.get("hvac_cop", 3.0)
+    roof_u = params.get("roof_u_value_w_per_m2_k", 0.3)
+    lighting_pd = params.get("lighting_power_density_w_per_m2", 10.0)
+    equipment_pd = params.get("equipment_power_density_w_per_m2", 10.0)
+    infiltration_rate = params.get("infiltration_rate_m3_per_s_per_m2", 0.0003)
+    ventilation_rate = params.get("ventilation_rate_m3_per_s_per_m2", 0.003)
 
     # Calculate mock metrics (simple heuristics)
-    # Lower U-values and better COP = lower EUI
-    eui_base = 150.0
+    # Lower U-values, lighting, equipment = lower EUI
+    eui_base = 100.0
     eui_adjustment = (
-        (wall_u * 20) + (window_u * 10) + (wwr * 50) - (hvac_cop * 10) + (ventilation_rate * 500)
+        (wall_u * 30)
+        + (roof_u * 25)
+        + (lighting_pd * 2)
+        + (equipment_pd * 2)
+        + (infiltration_rate * 10000)
+        + (ventilation_rate * 1000)
     )
-    total_eui = max(50.0, eui_base + eui_adjustment)
+    total_eui = max(40.0, eui_base + eui_adjustment)
 
     # Mock zone results
     zones = [
@@ -151,15 +157,17 @@ INSERT INTO ReportDataDictionary VALUES (3, 0, NULL, NULL, 'Zone Timestep', 'Per
 def test_run_mock_simulation():
     """Test mock simulation (no EnergyPlus required)."""
     params = {
-        "floor_area_m2": 1000.0,
-        "window_to_wall_ratio": 0.3,
-        "wall_u_value_w_per_m2_k": 0.5,
-        "window_u_value_w_per_m2_k": 2.0,
-        "window_shgc": 0.4,
-        "hvac_cop": 3.0,
-        "ventilation_rate_m3_per_s_per_person": 0.01,
-        "orientation_deg": 0.0,
         "weather_file_id": str(uuid4()),
+        "roof_u_value_w_per_m2_k": 0.3,
+        "wall_u_value_w_per_m2_k": 0.5,
+        "lighting_power_density_w_per_m2": 10.0,
+        "equipment_power_density_w_per_m2": 10.0,
+        "infiltration_rate_m3_per_s_per_m2": 0.0003,
+        "ventilation_rate_m3_per_s_per_m2": 0.003,
+        "heating_setpoint_c": 21.0,
+        "heating_setback_delta_c": -5.0,
+        "cooling_setpoint_c": 24.0,
+        "cooling_setback_delta_c": 3.0,
     }
 
     with tempfile.TemporaryDirectory() as tmpdir:
@@ -191,14 +199,17 @@ def test_simulation_with_different_params():
     """Test simulation with different parameter values."""
     params = {
         "floor_area_m2": 2000.0,
-        "window_to_wall_ratio": 0.5,
-        "wall_u_value_w_per_m2_k": 0.3,
-        "window_u_value_w_per_m2_k": 1.5,
-        "window_shgc": 0.3,
-        "hvac_cop": 4.0,
-        "ventilation_rate_m3_per_s_per_person": 0.015,
-        "orientation_deg": 90.0,
         "weather_file_id": str(uuid4()),
+        "roof_u_value_w_per_m2_k": 0.2,
+        "wall_u_value_w_per_m2_k": 0.3,
+        "lighting_power_density_w_per_m2": 8.0,
+        "equipment_power_density_w_per_m2": 8.0,
+        "infiltration_rate_m3_per_s_per_m2": 0.0002,
+        "ventilation_rate_m3_per_s_per_m2": 0.0025,
+        "heating_setpoint_c": 20.0,
+        "heating_setback_delta_c": -6.0,
+        "cooling_setpoint_c": 25.0,
+        "cooling_setback_delta_c": 3.5,
     }
 
     with tempfile.TemporaryDirectory() as tmpdir:

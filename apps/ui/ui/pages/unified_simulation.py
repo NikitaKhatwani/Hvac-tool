@@ -8,6 +8,7 @@ import plotly.graph_objects as go
 import streamlit as st
 
 from ui.client import get_client
+from ui.forms import render_simulation_parameters
 from ui.progress import poll_simulation_progress
 
 """Render the unified simulation page with Parameters → Engine → Results → Export."""
@@ -34,167 +35,15 @@ if "polling_active" not in st.session_state:
 # ========== SECTION 1: PARAMETERS ==========
 st.header("1️⃣ Parameters")
 with st.form("simulation_params"):
-    st.subheader("Weather & Location")
-
-    # Weather file selection
-    col_weather1, col_weather2 = st.columns([3, 1])
-
-    with col_weather1:
-        try:
-            weather_files = client.search_weather_files(limit=100)
-            weather_available = True
-        except Exception:
-            weather_available = False
-            weather_files = []
-
-        if weather_available and weather_files:
-            weather_options = {}
-            for wf in weather_files:
-                display_name = f"{wf['city']}, {wf['country']} ({wf['climate_zone']})"
-                weather_options[wf["id"]] = display_name
-
-            selected_weather = st.selectbox(
-                "Weather File",
-                options=list(weather_options.keys()),
-                format_func=lambda x: weather_options[x],  # pyright: ignore[reportUnknownLambdaType]
-                help="Select a weather file for the simulation",
-            )
-        else:
-            st.warning(
-                "⚠️ Weather service not available or no weather files found. "
-                "Make sure weather files are seeded."
-            )
-            selected_weather = None
-
-    with col_weather2:
-        st.markdown("**Climate Zone**")
-        st.info("5A")
-
-    st.divider()
-
-    st.subheader("Building Geometry")
-    col1, col2 = st.columns(2)
-
-    with col1:
-        floor_area_m2 = st.slider(
-            "Floor Area (m²)",
-            min_value=100.0,
-            max_value=5000.0,
-            value=1000.0,
-            step=100.0,
-        )
-
-        window_to_wall_ratio = st.slider(
-            "Window-to-Wall Ratio",
-            min_value=0.1,
-            max_value=0.9,
-            value=0.3,
-            step=0.05,
-        )
-
-    with col2:
-        aspect_ratio = st.slider(
-            "Aspect Ratio (Length/Width)",
-            min_value=1.0,
-            max_value=4.0,
-            value=1.5,
-            step=0.1,
-        )
-
-        orientation_deg = st.slider(
-            "Orientation (degrees)",
-            min_value=0.0,
-            max_value=360.0,
-            value=0.0,
-            step=15.0,
-        )
-
-    st.divider()
-
-    st.subheader("Building Envelope")
-    col3, col4 = st.columns(2)
-
-    with col3:
-        wall_u_value_w_per_m2_k = st.slider(
-            "Wall U-Value (W/m²K)",
-            min_value=0.1,
-            max_value=2.0,
-            value=0.5,
-            step=0.1,
-        )
-
-        roof_u_value_w_per_m2_k = st.slider(
-            "Roof U-Value (W/m²K)",
-            min_value=0.1,
-            max_value=2.0,
-            value=0.3,
-            step=0.1,
-        )
-
-    with col4:
-        window_u_value_w_per_m2_k = st.slider(
-            "Window U-Value (W/m²K)",
-            min_value=1.0,
-            max_value=5.0,
-            value=2.0,
-            step=0.2,
-        )
-
-        window_shgc = st.slider(
-            "Window SHGC",
-            min_value=0.2,
-            max_value=0.9,
-            value=0.4,
-            step=0.05,
-        )
-
-    st.divider()
-
-    st.subheader("HVAC Systems")
-    col5, col6 = st.columns(2)
-
-    with col5:
-        hvac_cop = st.slider(
-            "HVAC COP",
-            min_value=2.0,
-            max_value=5.0,
-            value=3.0,
-            step=0.1,
-        )
-
-    with col6:
-        ventilation_rate_m3_per_s_per_person = st.slider(
-            "Ventilation Rate (m³/s/person)",
-            min_value=0.001,
-            max_value=0.02,
-            value=0.01,
-            step=0.001,
-        )
+    params = render_simulation_parameters(client)
 
     # Submit button
     submitted = st.form_submit_button("▶️ Run Simulation", type="primary")
 
     if submitted:
-        if not selected_weather:
+        if params is None:
             st.error("No weather file selected. Please ensure weather files are available.")
             st.stop()
-
-        # Build params dictionary
-        params = {
-            "floor_area_m2": floor_area_m2,
-            "window_to_wall_ratio": window_to_wall_ratio,
-            "aspect_ratio": aspect_ratio,
-            "orientation_deg": orientation_deg,
-            "wall_u_value_w_per_m2_k": wall_u_value_w_per_m2_k,
-            "roof_u_value_w_per_m2_k": roof_u_value_w_per_m2_k,
-            "window_u_value_w_per_m2_k": window_u_value_w_per_m2_k,
-            "window_shgc": window_shgc,
-            "hvac_cop": hvac_cop,
-            "ventilation_rate_m3_per_s_per_person": ventilation_rate_m3_per_s_per_person,
-            "climate_zone": "5A",
-            "building_type": "office",
-            "weather_file_id": selected_weather,
-        }
 
         try:
             with st.spinner("Submitting simulation..."):
@@ -295,6 +144,8 @@ if st.session_state["active_run_id"]:
 
             # RunPeriod selector
             metrics = run.get("metrics", {})
+            selected_period = None
+
             if isinstance(metrics, dict) and metrics:
                 run_periods = list(metrics.keys())
 
@@ -335,8 +186,6 @@ if st.session_state["active_run_id"]:
                             delta=None,
                             help="Total building floor area (m²)",
                         )
-            else:
-                selected_period = "Annual"  # Default fallback
 
             st.divider()
 
@@ -344,17 +193,26 @@ if st.session_state["active_run_id"]:
             try:
                 all_zones = client.get_zone_results(run_id)
 
-                # Filter zones by selected RunPeriod
-                zones = [z for z in all_zones if z.get("run_period_name") == selected_period]
+                # If selected_period is None, try to infer it from zone results
+                if selected_period is None and all_zones:
+                    # Get the first zone's run period name
+                    selected_period = all_zones[0].get("run_period_name")
+
+                # Filter zones by selected RunPeriod (or show all if None)
+                if selected_period:
+                    zones = [z for z in all_zones if z.get("run_period_name") == selected_period]
+                else:
+                    zones = all_zones
 
                 if zones:
-                    st.subheader(f"🏢 Zone Performance ({selected_period})")
+                    period_label = selected_period or "All Periods"
+                    st.subheader(f"🏢 Zone Performance ({period_label})")
 
                     # Create zone dataframe
                     zone_df = pd.DataFrame(
                         [
                             {
-                                "Run Period": z.get("run_period_name", "Annual"),
+                                "Run Period": z.get("run_period_name", "Unknown"),
                                 "Zone": z.get("zone_name", "Unknown"),
                                 "Type": z.get("zone_type", "unknown"),
                                 "Peak Heating (kW)": z.get("peak_heat_w", 0) / 1000,
@@ -565,11 +423,15 @@ if st.session_state["active_run_id"]:
             st.divider()
 
             # Timeseries charts
-            st.subheader(f"📈 Timeseries Analysis ({selected_period})")
+            period_label = selected_period or "All Periods"
+            st.subheader(f"📈 Timeseries Analysis ({period_label})")
 
             try:
                 with st.spinner("Loading timeseries data..."):
-                    timeseries = client.get_timeseries(run_id, run_period_name=selected_period)
+                    # Pass None if selected_period is None to let API use default
+                    timeseries = client.get_timeseries(
+                        run_id, run_period_name=selected_period or None
+                    )
 
                 if timeseries and timeseries.get("timestamps"):
                     # Energy consumption chart
