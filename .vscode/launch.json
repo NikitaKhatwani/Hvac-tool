@@ -150,6 +150,23 @@
       "console": "integratedTerminal",
       "justMyCode": false,
       "python": "${workspaceFolder}/.venv/bin/python"
+    },
+    {
+      "name": "Debug parse_timeseries_from_sql",
+      "type": "debugpy",
+      "request": "launch",
+      "program": "${workspaceFolder}/scripts/debug_parse_timeseries.py",
+      "args": [
+        "--sql-path",
+        "artifacts/runs/1a6f58e2-324b-4512-8ef9-643adffe3e0b/eplusout.sql"
+      ],
+      "cwd": "${workspaceFolder}",
+      "env": {
+        "LOG_LEVEL": "DEBUG"
+      },
+      "console": "integratedTerminal",
+      "justMyCode": false,
+      "python": "${workspaceFolder}/.venv/bin/python"
     }
   ],
   "compounds": [

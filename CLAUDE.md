@@ -165,6 +165,42 @@ make clean        # Remove __pycache__, .pytest_cache, .pyright, htmlcov/
 make down         # Stop all Docker containers
 ```
 
+### Debugging
+
+**Debug Timeseries Parsing**
+
+Test and debug the `parse_timeseries_from_sql` function with any EnergyPlus SQL output:
+
+```bash
+# Use default SQL path (from most recent test run)
+uv run python scripts/debug_parse_timeseries.py
+
+# Specify custom SQL file
+uv run python scripts/debug_parse_timeseries.py \
+  --sql-path artifacts/runs/<run-id>/eplusout.sql
+
+# Specify RunPeriod to analyze
+uv run python scripts/debug_parse_timeseries.py \
+  --sql-path artifacts/runs/<run-id>/eplusout.sql \
+  --run-period "RUN PERIOD 1"
+```
+
+**VS Code Debug Configurations**
+
+Launch configurations are available in `.vscode/launch.json`:
+
+- **Debug parse_timeseries_from_sql** - Debug timeseries parsing with breakpoints
+- **Debug API (FastAPI)** - Debug API server with hot reload
+- **Debug Worker (Celery)** - Debug Celery worker with concurrency=1
+- **Debug UI (Streamlit)** - Debug Streamlit dashboard
+- **Debug Simulator CLI** - Debug standalone simulator
+- **Debug Current Test File** - Debug currently open test file
+- **Debug All Tests** - Debug entire test suite
+- **Debug Alembic Migration** - Debug database migrations
+- **Debug Full Stack** - Debug API + Worker + UI together
+
+To use: Open Debug panel (⇧⌘D), select configuration, set breakpoints, press F5.
+
 ## Configuration
 
 All services use `pydantic-settings` (`libs/core/core/config.py`) to read from environment:
