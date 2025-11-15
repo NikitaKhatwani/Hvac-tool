@@ -261,11 +261,25 @@ cdk deploy --all --context environment=prod
 # Set alarm email
 cdk deploy --all --context alarm_email=ops@example.com
 
+# Set platform architecture (arm64 or amd64)
+# Default is arm64 for cost savings with Graviton instances
+cdk deploy --all --context platform=amd64
+
 # Combine multiple contexts
 cdk deploy --all \
   --context environment=prod \
+  --context platform=amd64 \
   --context alarm_email=ops@example.com
 ```
+
+**Available Context Parameters:**
+
+| Parameter | Default | Options | Description |
+|-----------|---------|---------|-------------|
+| `environment` | `dev` | `dev`, `prod` | Deployment environment |
+| `platform` | `arm64` | `arm64`, `amd64` | Docker/ECS CPU architecture. Automatically configures EnergyPlus build for worker service |
+| `alarm_email` | - | Any email | Email for CloudWatch alarms |
+| `use_prebuilt_images` | `false` | `true`, `false` | Use pre-built ECR images vs build from source |
 
 ---
 

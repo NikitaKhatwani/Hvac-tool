@@ -55,6 +55,23 @@ class ComputeStack(Stack):
         if self.use_prebuilt_images is None:
             self.use_prebuilt_images = False  # Default to building from source
 
+        # Make platform architecture configurable via context
+        # Defaults to arm64 for cost savings on Graviton instances
+        platform_arch = self.node.try_get_context("platform") or "arm64"
+        self.docker_platform = (
+            ecr_assets.Platform.LINUX_ARM64
+            if platform_arch == "arm64"
+            else ecr_assets.Platform.LINUX_AMD64
+        )
+        self.cpu_architecture = (
+            ecs.CpuArchitecture.ARM64 if platform_arch == "arm64" else ecs.CpuArchitecture.X86_64
+        )
+        # EnergyPlus platform string for Dockerfile build arg
+        # Format: Linux-Ubuntu22.04-{arm64|x86_64}
+        self.energyplus_platform = (
+            "Linux-Ubuntu22.04-arm64" if platform_arch == "arm64" else "Linux-Ubuntu22.04-x86_64"
+        )
+
         # Store references for image building
         self.ecr_repositories = ecr_repositories
         self.environment_name = environment_name
@@ -96,10 +113,16 @@ class ComputeStack(Stack):
                 project_root = cdk_dir.parent.parent
                 dockerfile_path = f"infra/docker/Dockerfile.{service_name}"
 
+                # Build arguments for worker service (EnergyPlus platform)
+                build_args = {}
+                if service_name == "worker":
+                    build_args["PLATFORM"] = self.energyplus_platform
+
                 return ecs.ContainerImage.from_asset(
                     directory=str(project_root),
                     file=dockerfile_path,
-                    platform=ecr_assets.Platform.LINUX_ARM64,  # Match the task runtime platform
+                    platform=self.docker_platform,  # Configurable via context
+                    build_args=build_args if build_args else None,
                     exclude=[".venv", "artifacts", "cdk.out"],  # Exclude unnecessary files
                 )
 
@@ -232,7 +255,7 @@ class ComputeStack(Stack):
             memory_limit_mib=512,  # 512 MB
             execution_role=cast("IRole", task_execution_role),
             runtime_platform=ecs.RuntimePlatform(
-                cpu_architecture=ecs.CpuArchitecture.ARM64,
+                cpu_architecture=self.cpu_architecture,
                 operating_system_family=ecs.OperatingSystemFamily.LINUX,
             ),
         )
@@ -308,7 +331,7 @@ class ComputeStack(Stack):
             task_role=cast("IRole", task_role),
             volumes=[efs_volume_config],
             runtime_platform=ecs.RuntimePlatform(
-                cpu_architecture=ecs.CpuArchitecture.ARM64,
+                cpu_architecture=self.cpu_architecture,
                 operating_system_family=ecs.OperatingSystemFamily.LINUX,
             ),
         )
@@ -393,7 +416,7 @@ class ComputeStack(Stack):
             execution_role=cast("IRole", task_execution_role),
             task_role=cast("IRole", task_role),
             runtime_platform=ecs.RuntimePlatform(
-                cpu_architecture=ecs.CpuArchitecture.ARM64,
+                cpu_architecture=self.cpu_architecture,
                 operating_system_family=ecs.OperatingSystemFamily.LINUX,
             ),
         )
@@ -446,7 +469,7 @@ class ComputeStack(Stack):
             task_role=cast("IRole", task_role),
             volumes=[efs_volume_config],
             runtime_platform=ecs.RuntimePlatform(
-                cpu_architecture=ecs.CpuArchitecture.ARM64,
+                cpu_architecture=self.cpu_architecture,
                 operating_system_family=ecs.OperatingSystemFamily.LINUX,
             ),
         )

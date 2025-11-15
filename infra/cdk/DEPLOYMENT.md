@@ -249,10 +249,24 @@ cdk deploy quest-dev-compute
 # Deploy with email notifications
 cdk deploy --all --context alarm_email=ops@yourcompany.com
 
+# Deploy with AMD64 platform (instead of default ARM64)
+# Useful for developers on Intel/AMD machines or CI/CD environments
+cdk deploy --all --context platform=amd64
+
+# Combine multiple context parameters
+cdk deploy --all \
+  --context environment=prod \
+  --context platform=amd64 \
+  --context alarm_email=ops@yourcompany.com
+
 # View stack outputs
 cdk deploy --outputs-file outputs.json
 cat outputs.json | jq
 ```
+
+**Platform Architecture Options:**
+- `arm64` (default): Uses AWS Graviton instances for lower cost (~20% savings)
+- `amd64`: Uses x86_64 instances, useful for AMD64-specific dependencies or local development on Intel/AMD machines
 
 ---
 
