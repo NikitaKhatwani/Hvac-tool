@@ -166,7 +166,7 @@ Interactive parameter exploration and results visualization.
 
 **Pages:**
 - Design Space: 10 sliders for building parameters
-- Results: Peak loads, EUI, demand bins (core vs perimeter)
+- Results: Design vs coincident peaks, EUI, demand bins (per zone and whole building)
 - Runs History: Download artifacts, view status
 
 ## Data Model
@@ -185,17 +185,28 @@ class Run(SQLModel, table=True):
 ```
 
 ### ZoneResult
-Per-zone thermal performance metrics.
+Per-zone thermal performance metrics with design and coincident peaks.
 
 ```python
 class ZoneResult(SQLModel, table=True):
     run_id: UUID
-    zone_type: str  # core, perimeter
-    peak_heat_w: float  # W
-    peak_cool_w: float  # W
+    zone_type: str  # core, perimeter, building
+    # Design peaks (non-coincident, from HVAC sizing)
+    design_peak_heat_w: float  # W - individual zone max
+    design_peak_cool_w: float  # W - individual zone max
+    # Coincident peaks (concurrent, from timeseries)
+    coincident_peak_heat_w: float  # W - actual concurrent peak
+    coincident_peak_cool_w: float  # W - actual concurrent peak
     eui_kwh_per_m2_per_year: float  # kWh/m²/yr
     demand_bins: dict  # JSON histogram
+    monthly_eflh: dict  # JSON monthly equivalent full load hours
 ```
+
+**Peak Types:**
+- **Design peaks**: Non-coincident peaks from HVAC sizing (for equipment selection)
+- **Coincident peaks**: Concurrent peaks from timeseries (actual building-wide demand)
+- For individual zones, both are the same
+- For whole building, coincident < design due to diversity factor (10-20% lower)
 
 ### Artifact
 Stored files (IDF, outputs, SQL databases).

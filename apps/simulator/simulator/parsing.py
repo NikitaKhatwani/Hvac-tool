@@ -109,6 +109,149 @@ def detect_run_periods(conn: sqlite3.Connection) -> list[str]:
         return ["Annual"]  # Fallback to single period
 
 
+def calculate_coincident_peaks(
+    conn: sqlite3.Connection, run_period_name: str, zone_name: str | None = None
+) -> tuple[float, float]:
+    """
+    Calculate coincident (concurrent) peak heating and cooling loads from timeseries data.
+
+    For whole-building analysis: Sums all zone loads at each timestep, then finds the maximum
+    across all timesteps. This gives the true concurrent peak that would size central equipment.
+
+    For single zone analysis: Returns the maximum load for that zone across all timesteps.
+
+    Args:
+        conn: SQLite database connection
+        run_period_name: Name of the RunPeriod to analyze
+        zone_name: Specific zone name, or None for whole-building
+
+    Returns:
+        Tuple of (peak_heat_w, peak_cool_w) in watts
+    """
+    try:
+        # Get EnvironmentPeriodIndex for this RunPeriod
+        env_query = """
+        SELECT EnvironmentPeriodIndex
+        FROM EnvironmentPeriods
+        WHERE EnvironmentName = ? AND EnvironmentType = 3
+        LIMIT 1
+        """
+        env_df = pd.read_sql_query(env_query, conn, params=(run_period_name,))
+        if env_df.empty:
+            logger.warning("run_period_not_found_for_peaks", name=run_period_name)
+            return (0.0, 0.0)
+
+        env_period_idx = int(env_df["EnvironmentPeriodIndex"].iloc[0])
+
+        # Query heating and cooling variable indices
+        if zone_name:
+            # Single zone query
+            heating_vars_query = """
+            SELECT ReportDataDictionaryIndex, KeyValue
+            FROM ReportDataDictionary
+            WHERE ReportingFrequency = 'Hourly'
+                AND Name = 'Zone Air System Sensible Heating Rate'
+                AND KeyValue = ?
+            """
+            cooling_vars_query = """
+            SELECT ReportDataDictionaryIndex, KeyValue
+            FROM ReportDataDictionary
+            WHERE ReportingFrequency = 'Hourly'
+                AND Name = 'Zone Air System Sensible Cooling Rate'
+                AND KeyValue = ?
+            """
+            heating_vars = pd.read_sql_query(heating_vars_query, conn, params=(zone_name,))
+            cooling_vars = pd.read_sql_query(cooling_vars_query, conn, params=(zone_name,))
+        else:
+            # Whole-building query (all zones)
+            heating_vars_query = """
+            SELECT ReportDataDictionaryIndex, KeyValue
+            FROM ReportDataDictionary
+            WHERE ReportingFrequency = 'Hourly'
+                AND Name = 'Zone Air System Sensible Heating Rate'
+            """
+            cooling_vars_query = """
+            SELECT ReportDataDictionaryIndex, KeyValue
+            FROM ReportDataDictionary
+            WHERE ReportingFrequency = 'Hourly'
+                AND Name = 'Zone Air System Sensible Cooling Rate'
+            """
+            heating_vars = pd.read_sql_query(heating_vars_query, conn)
+            cooling_vars = pd.read_sql_query(cooling_vars_query, conn)
+
+        # Check if both heating and cooling are empty - only then return early
+        if heating_vars.empty and cooling_vars.empty:
+            logger.warning("no_heating_or_cooling_variables_for_peaks", zone=zone_name)
+            return (0.0, 0.0)
+
+        heating_idx_list = (
+            heating_vars["ReportDataDictionaryIndex"].tolist() if not heating_vars.empty else []
+        )
+        cooling_idx_list = (
+            cooling_vars["ReportDataDictionaryIndex"].tolist() if not cooling_vars.empty else []
+        )
+
+        # Query peak heating - use SQL aggregation for performance
+        # This pushes GROUP BY and MAX to SQLite instead of loading all data into pandas
+        peak_heat_w = 0.0
+        if heating_idx_list:
+            heating_placeholders = ",".join("?" * len(heating_idx_list))
+            heating_query = f"""
+            SELECT MAX(timestep_total) as peak_heat
+            FROM (
+                SELECT t.TimeIndex, SUM(rd.Value) as timestep_total
+                FROM ReportData rd
+                JOIN Time t ON rd.TimeIndex = t.TimeIndex
+                WHERE rd.ReportDataDictionaryIndex IN ({heating_placeholders})
+                    AND t.EnvironmentPeriodIndex = ?
+                    AND (t.WarmupFlag = 0 OR t.WarmupFlag IS NULL)
+                GROUP BY t.TimeIndex
+            )
+            """  # noqa: S608
+            result = pd.read_sql_query(
+                heating_query, conn, params=(*heating_idx_list, env_period_idx)
+            )
+
+            if not result.empty and result["peak_heat"].iloc[0] is not None:
+                peak_heat_w = float(result["peak_heat"].iloc[0])
+
+        # Query peak cooling - use SQL aggregation for performance
+        peak_cool_w = 0.0
+        if cooling_idx_list:
+            cooling_placeholders = ",".join("?" * len(cooling_idx_list))
+            cooling_query = f"""
+            SELECT MAX(timestep_total) as peak_cool
+            FROM (
+                SELECT t.TimeIndex, SUM(rd.Value) as timestep_total
+                FROM ReportData rd
+                JOIN Time t ON rd.TimeIndex = t.TimeIndex
+                WHERE rd.ReportDataDictionaryIndex IN ({cooling_placeholders})
+                    AND t.EnvironmentPeriodIndex = ?
+                    AND (t.WarmupFlag = 0 OR t.WarmupFlag IS NULL)
+                GROUP BY t.TimeIndex
+            )
+            """  # noqa: S608
+            result = pd.read_sql_query(
+                cooling_query, conn, params=(*cooling_idx_list, env_period_idx)
+            )
+
+            if not result.empty and result["peak_cool"].iloc[0] is not None:
+                peak_cool_w = float(result["peak_cool"].iloc[0])
+
+        logger.info(
+            "coincident_peaks_calculated",
+            zone=zone_name or "whole_building",
+            peak_heat_w=round(peak_heat_w, 2),
+            peak_cool_w=round(peak_cool_w, 2),
+        )
+
+        return (peak_heat_w, peak_cool_w)
+
+    except Exception as e:
+        logger.error("coincident_peak_calculation_failed", error=str(e), exc_info=True)
+        return (0.0, 0.0)
+
+
 def calculate_monthly_eflh(
     conn: sqlite3.Connection, run_period_name: str, zone_name: str | None = None
 ) -> dict[str, dict[str, float]]:
@@ -734,38 +877,47 @@ def extract_zone_results(
                     "run_period_name": run_period_name,
                     "zone_type": zone_type,
                     "zone_name": zone_name_str,
-                    "peak_heat_w": 0.0,
-                    "peak_cool_w": 0.0,
+                    "design_peak_heat_w": 0.0,
+                    "design_peak_cool_w": 0.0,
+                    "coincident_peak_heat_w": 0.0,
+                    "coincident_peak_cool_w": 0.0,
                     "eui_kwh_per_m2_per_year": 0.0,
                     "demand_bins": {},
                     "monthly_eflh": {},
                 }
 
-                # Extract cooling load (prefer User Design Load, fallback to Calculated)
+                # Extract design cooling load from HVAC sizing (prefer User Design Load, fallback to Calculated)
                 zone_cooling = cooling_df[cooling_df["ZoneName"] == zone_name]
                 if not zone_cooling.empty:
                     user_load = zone_cooling[zone_cooling["ColumnName"] == "User Design Load"]
                     if not user_load.empty:
-                        zone_data["peak_cool_w"] = float(user_load["Value"].iloc[0])
+                        zone_data["design_peak_cool_w"] = float(user_load["Value"].iloc[0])
                     else:
                         calc_load = zone_cooling[
                             zone_cooling["ColumnName"] == "Calculated Design Load"
                         ]
                         if not calc_load.empty:
-                            zone_data["peak_cool_w"] = float(calc_load["Value"].iloc[0])
+                            zone_data["design_peak_cool_w"] = float(calc_load["Value"].iloc[0])
 
-                # Extract heating load (prefer User Design Load, fallback to Calculated)
+                # Extract design heating load from HVAC sizing (prefer User Design Load, fallback to Calculated)
                 zone_heating = heating_df[heating_df["ZoneName"] == zone_name]
                 if not zone_heating.empty:
                     user_load = zone_heating[zone_heating["ColumnName"] == "User Design Load"]
                     if not user_load.empty:
-                        zone_data["peak_heat_w"] = float(user_load["Value"].iloc[0])
+                        zone_data["design_peak_heat_w"] = float(user_load["Value"].iloc[0])
                     else:
                         calc_load = zone_heating[
                             zone_heating["ColumnName"] == "Calculated Design Load"
                         ]
                         if not calc_load.empty:
-                            zone_data["peak_heat_w"] = float(calc_load["Value"].iloc[0])
+                            zone_data["design_peak_heat_w"] = float(calc_load["Value"].iloc[0])
+
+                # Calculate coincident peaks from timeseries for this zone
+                coincident_heat, coincident_cool = calculate_coincident_peaks(
+                    conn, run_period_name, zone_name_str
+                )
+                zone_data["coincident_peak_heat_w"] = coincident_heat
+                zone_data["coincident_peak_cool_w"] = coincident_cool
 
                 # Calculate monthly EFLH for this zone
                 zone_data["monthly_eflh"] = calculate_monthly_eflh(
@@ -803,12 +955,25 @@ def extract_zone_results(
                 # Get total building floor area
                 total_building_area = sum(zone_areas.values())
 
+                # Calculate whole-building coincident peaks from timeseries
+                building_coincident_heat, building_coincident_cool = calculate_coincident_peaks(
+                    conn, run_period_name, zone_name=None
+                )
+
+                # Sum individual zone design peaks (non-coincident)
+                building_design_heat = sum(z["design_peak_heat_w"] for z in zones_for_period)
+                building_design_cool = sum(z["design_peak_cool_w"] for z in zones_for_period)
+
                 building_data = {
                     "run_period_name": run_period_name,
                     "zone_type": "building",
                     "zone_name": "WHOLE_BUILDING",
-                    "peak_heat_w": sum(z["peak_heat_w"] for z in zones_for_period),
-                    "peak_cool_w": sum(z["peak_cool_w"] for z in zones_for_period),
+                    # Design peaks (sum of individual zone design peaks - overestimated)
+                    "design_peak_heat_w": building_design_heat,
+                    "design_peak_cool_w": building_design_cool,
+                    # Coincident peaks (calculated from timeseries - accurate concurrent peak)
+                    "coincident_peak_heat_w": building_coincident_heat,
+                    "coincident_peak_cool_w": building_coincident_cool,
                     "eui_kwh_per_m2_per_year": calculate_zone_eui(
                         building_demand_bins, total_building_area
                     ),

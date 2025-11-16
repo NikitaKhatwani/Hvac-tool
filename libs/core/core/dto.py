@@ -83,14 +83,20 @@ class ZoneResultResponse(BaseModel):
 
     Includes monthly EFLH and temperature-binned energy data.
     Supports multiple RunPeriods via run_period_name field.
+
+    Peak load types:
+        - design_peak: Non-coincident peak from HVAC sizing (for equipment selection)
+        - coincident_peak: Concurrent peak from timeseries (actual peak demand)
     """
 
     run_id: UUID
     run_period_name: str
     zone_type: str
     zone_name: str
-    peak_heat_w: float
-    peak_cool_w: float
+    design_peak_heat_w: float
+    design_peak_cool_w: float
+    coincident_peak_heat_w: float
+    coincident_peak_cool_w: float
     eui_kwh_per_m2_per_year: float
     demand_bins: dict[str, Any]
     monthly_eflh: dict[str, Any]

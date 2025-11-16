@@ -111,15 +111,17 @@ try:
     if zones:
         st.subheader(f"🏢 Zone Performance ({selected_period})")
 
-        # Create zone comparison dataframe
+        # Create zone comparison dataframe with both peak types
         zone_df = pd.DataFrame(
             [
                 {
                     "Run Period": z.get("run_period_name", "Annual"),
                     "Zone": z.get("zone_name", "Unknown"),
                     "Type": z.get("zone_type", "unknown"),
-                    "Peak Heating (kW)": z.get("peak_heat_w", 0) / 1000,
-                    "Peak Cooling (kW)": z.get("peak_cool_w", 0) / 1000,
+                    "Design Peak Heat (kW)": z.get("design_peak_heat_w", 0) / 1000,
+                    "Coincident Peak Heat (kW)": z.get("coincident_peak_heat_w", 0) / 1000,
+                    "Design Peak Cool (kW)": z.get("design_peak_cool_w", 0) / 1000,
+                    "Coincident Peak Cool (kW)": z.get("coincident_peak_cool_w", 0) / 1000,
                     "EUI (kWh/m²/yr)": z.get("eui_kwh_per_m2_per_year", 0),
                 }
                 for z in zones
@@ -129,23 +131,49 @@ try:
         # Display table
         st.dataframe(zone_df, width="stretch")
 
-        # Peak loads chart
-        st.subheader("Peak Loads Comparison")
+        # Peak loads chart - Design vs Coincident
+        st.subheader("Peak Loads Comparison: Design vs Coincident")
+        st.info(
+            "**Design Peak**: Sum of individual zone peaks (for equipment sizing). "
+            "**Coincident Peak**: Actual concurrent peak (lower due to diversity)."
+        )
+
         fig_peaks = go.Figure()
+        # Design peaks
         fig_peaks.add_trace(
             go.Bar(
-                name="Peak Heating",
+                name="Design Heat",
                 x=zone_df["Zone"],
-                y=zone_df["Peak Heating (kW)"],
-                marker_color="indianred",
+                y=zone_df["Design Peak Heat (kW)"],
+                marker_color="darkred",
+                legendgroup="heating",
             )
         )
         fig_peaks.add_trace(
             go.Bar(
-                name="Peak Cooling",
+                name="Coincident Heat",
                 x=zone_df["Zone"],
-                y=zone_df["Peak Cooling (kW)"],
+                y=zone_df["Coincident Peak Heat (kW)"],
+                marker_color="indianred",
+                legendgroup="heating",
+            )
+        )
+        fig_peaks.add_trace(
+            go.Bar(
+                name="Design Cool",
+                x=zone_df["Zone"],
+                y=zone_df["Design Peak Cool (kW)"],
+                marker_color="darkblue",
+                legendgroup="cooling",
+            )
+        )
+        fig_peaks.add_trace(
+            go.Bar(
+                name="Coincident Cool",
+                x=zone_df["Zone"],
+                y=zone_df["Coincident Peak Cool (kW)"],
                 marker_color="lightblue",
+                legendgroup="cooling",
             )
         )
         fig_peaks.update_layout(

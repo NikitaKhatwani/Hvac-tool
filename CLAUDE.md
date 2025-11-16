@@ -53,11 +53,18 @@ All services depend on `libs/core` for shared domain models and configuration.
 - Status values: `pending`, `running`, `completed`, `failed`
 - Stores JSON params (building geometry, envelope, HVAC) and metrics
 
-**ZoneResult** (`libs/core/core/models.py:33-46`)
+**ZoneResult** (`libs/core/core/models.py:55-101`)
 
-- Per-zone thermal performance (peak_heat_w, peak_cool_w, eui_kwh_per_m2_per_year, demand_bins)
+- Per-zone thermal performance with peak loads, EUI, and demand bins
 - Foreign key to Run
-- Zone types: `core`, `perimeter`
+- Zone types: `core`, `perimeter`, `building` (whole-building aggregate)
+- **Peak Load Types**:
+  - `design_peak_heat_w` / `design_peak_cool_w`: Non-coincident peaks from HVAC sizing (for equipment selection)
+  - `coincident_peak_heat_w` / `coincident_peak_cool_w`: Concurrent peaks from timeseries analysis (actual peak demand)
+- **Why Two Peak Types?**
+  - **Design peaks** (non-coincident): Sum of individual zone maximum loads, used for sizing zone-level equipment. Occurs at different times for each zone.
+  - **Coincident peaks** (concurrent): Maximum of summed zone loads at each timestep, represents actual building-wide peak. Lower than sum of design peaks due to diversity factor (typically 10-20% reduction).
+  - For individual zones, both values are the same (single zone peak). For whole-building, coincident is the accurate value for central plant sizing.
 
 **Artifact** (`libs/core/core/models.py:48-61`)
 
@@ -79,6 +86,32 @@ All services depend on `libs/core` for shared domain models and configuration.
 - `runners.py` - EnergyPlus invocation, timeout handling, mock simulation fallback
 - `parsing.py` - Parses EnergyPlus SQL/CSV outputs for metrics
 - `resolve_weather_file()` (`runners.py:28-67`) - Resolves weather file ID to path
+
+**Peak Load Calculation** (`apps/simulator/simulator/parsing.py`)
+
+The simulator calculates two types of peak loads to serve different purposes:
+
+1. **Design Peaks** (Non-Coincident) - `design_peak_heat_w`, `design_peak_cool_w`
+   - Source: EnergyPlus `HVACSizingSummary` table (HVAC sizing calculations)
+   - Methodology: Individual zone maximum loads from sizing calculations
+   - For whole-building: Sum of all zone design peaks
+   - **Use Case**: Equipment sizing for zone-level systems (terminal units, VAV boxes, etc.)
+   - **Characteristic**: Overestimates whole-building load because zone peaks occur at different times
+
+2. **Coincident Peaks** (Concurrent) - `coincident_peak_heat_w`, `coincident_peak_cool_w`
+   - Source: Hourly timeseries data from EnergyPlus SQL output (`ReportData` table)
+   - Methodology:
+     - Query all zone heating/cooling loads for each timestep
+     - Sum loads across all zones at each timestep
+     - Find maximum across all timesteps = coincident peak
+   - Function: `calculate_coincident_peaks()` (`parsing.py:112-244`)
+   - **Use Case**: Central plant sizing (chillers, boilers), accurate operational peak demand
+   - **Characteristic**: Accurate concurrent peak, typically 10-20% lower than sum of design peaks
+
+**Key Implementation Notes:**
+- Individual zones: `design_peak == coincident_peak` (single zone has one peak)
+- Whole building: `coincident_peak < design_peak` (diversity factor applies)
+- Data migration: Use `scripts/reprocess_peaks.py` to recalculate peaks for existing runs
 
 **Worker Tasks** (`apps/worker/worker/tasks.py`)
 
@@ -157,6 +190,28 @@ uv run alembic revision --autogenerate -m "description"  # Create migration
 uv run alembic upgrade head                               # Apply migrations
 uv run alembic downgrade -1                               # Rollback one revision
 ```
+
+### Data Migration for Peak Recalculation
+
+After deploying the coincident peak calculation changes, reprocess existing runs:
+
+```bash
+# Dry run to see what would be updated
+uv run python scripts/reprocess_peaks.py --dry-run
+
+# Reprocess all runs with SQL artifacts
+uv run python scripts/reprocess_peaks.py
+
+# Reprocess a specific run by ID
+uv run python scripts/reprocess_peaks.py --run-id <UUID>
+```
+
+This script:
+- Queries all runs with SQL artifacts available
+- Recalculates coincident peaks from timeseries data
+- Updates `zone_results` table with both design and coincident peaks
+- Preserves old summed values as `design_peak` for reference
+- Skips runs where SQL files are missing
 
 ### Cleanup
 

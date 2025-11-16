@@ -60,6 +60,10 @@ class ZoneResult(SQLModel, table=True):
         - perimeter: Perimeter zones
         - building: Whole-building aggregate (special record)
 
+    Peak load types:
+        - design_peak: Non-coincident peak from HVAC sizing (individual zone max)
+        - coincident_peak: Concurrent peak from timeseries (sum of all zones at each timestep, then max)
+
     demand_bins structure:
         {
             "fahrenheit": {"32_to_41F": {"heating_kwh": X, "cooling_kwh": Y}, ...},  # 9°F bins
@@ -81,8 +85,12 @@ class ZoneResult(SQLModel, table=True):
     run_period_name: str = Field(default="Annual", index=True)
     zone_type: str = Field(index=True)  # core, perimeter, building
     zone_name: str = Field(default="")
-    peak_heat_w: float = Field(default=0.0)  # W
-    peak_cool_w: float = Field(default=0.0)  # W
+    # Design peaks (non-coincident, from HVAC sizing calculations)
+    design_peak_heat_w: float = Field(default=0.0)  # W - individual zone max
+    design_peak_cool_w: float = Field(default=0.0)  # W - individual zone max
+    # Coincident peaks (concurrent, from timeseries analysis)
+    coincident_peak_heat_w: float = Field(default=0.0)  # W - concurrent building max
+    coincident_peak_cool_w: float = Field(default=0.0)  # W - concurrent building max
     eui_kwh_per_m2_per_year: float = Field(default=0.0)  # kWh/m²/yr
     demand_bins: dict[str, Any] = Field(default_factory=dict, sa_column=Column(JSON))
     monthly_eflh: dict[str, Any] = Field(default_factory=dict, sa_column=Column(JSON))

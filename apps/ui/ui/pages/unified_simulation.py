@@ -208,15 +208,19 @@ if st.session_state["active_run_id"]:
                     period_label = selected_period or "All Periods"
                     st.subheader(f"🏢 Zone Performance ({period_label})")
 
-                    # Create zone dataframe
+                    # Create zone dataframe with both peak types
                     zone_df = pd.DataFrame(
                         [
                             {
                                 "Run Period": z.get("run_period_name", "Unknown"),
                                 "Zone": z.get("zone_name", "Unknown"),
                                 "Type": z.get("zone_type", "unknown"),
-                                "Peak Heating (kW)": z.get("peak_heat_w", 0) / 1000,
-                                "Peak Cooling (kW)": z.get("peak_cool_w", 0) / 1000,
+                                "Design Peak Heat (kW)": z.get("design_peak_heat_w", 0) / 1000,
+                                "Coincident Peak Heat (kW)": z.get("coincident_peak_heat_w", 0)
+                                / 1000,
+                                "Design Peak Cool (kW)": z.get("design_peak_cool_w", 0) / 1000,
+                                "Coincident Peak Cool (kW)": z.get("coincident_peak_cool_w", 0)
+                                / 1000,
                                 "EUI (kWh/m²/yr)": z.get("eui_kwh_per_m2_per_year", 0),
                             }
                             for z in zones
@@ -225,25 +229,42 @@ if st.session_state["active_run_id"]:
 
                     st.dataframe(zone_df, width="stretch")
 
-                    # Peak loads chart
+                    # Peak loads chart - Design vs Coincident
                     col_chart1, col_chart2 = st.columns(2)
 
                     with col_chart1:
-                        st.write("**Peak Loads Comparison**")
+                        st.write("**Peak Loads: Design vs Coincident**")
+                        st.caption("Design = Equipment sizing | Coincident = Actual concurrent")
                         fig_peaks = go.Figure()
                         fig_peaks.add_trace(
                             go.Bar(
-                                name="Peak Heating",
+                                name="Design Heat",
                                 x=zone_df["Zone"],
-                                y=zone_df["Peak Heating (kW)"],
+                                y=zone_df["Design Peak Heat (kW)"],
+                                marker_color="darkred",
+                            )
+                        )
+                        fig_peaks.add_trace(
+                            go.Bar(
+                                name="Coincident Heat",
+                                x=zone_df["Zone"],
+                                y=zone_df["Coincident Peak Heat (kW)"],
                                 marker_color="indianred",
                             )
                         )
                         fig_peaks.add_trace(
                             go.Bar(
-                                name="Peak Cooling",
+                                name="Design Cool",
                                 x=zone_df["Zone"],
-                                y=zone_df["Peak Cooling (kW)"],
+                                y=zone_df["Design Peak Cool (kW)"],
+                                marker_color="darkblue",
+                            )
+                        )
+                        fig_peaks.add_trace(
+                            go.Bar(
+                                name="Coincident Cool",
+                                x=zone_df["Zone"],
+                                y=zone_df["Coincident Peak Cool (kW)"],
                                 marker_color="lightblue",
                             )
                         )
@@ -252,6 +273,7 @@ if st.session_state["active_run_id"]:
                             yaxis_title="Peak Load (kW)",
                             xaxis_title="Zone",
                             height=350,
+                            showlegend=True,
                         )
                         st.plotly_chart(fig_peaks, use_container_width=True)
 
