@@ -236,7 +236,7 @@ try:
             )
             fig_eflh.update_layout(
                 barmode="group",
-                yaxis_title="Equivalent Full-Load Hours",
+                yaxis_title="Equivalent Full-Load Hours (hrs)",
                 xaxis_title="Month",
                 height=400,
             )

@@ -168,21 +168,21 @@ if st.session_state["active_run_id"]:
                     with col_m1:
                         st.metric(
                             "Total EUI",
-                            f"{period_metrics.get('total_eui_kwh_m2_yr', 0):.1f}",
+                            f"{period_metrics.get('total_eui_kwh_m2_yr', 0):.1f} kWh/m²/yr",
                             delta=None,
                             help="Energy Use Intensity (kWh/m²/yr)",
                         )
                     with col_m2:
                         st.metric(
                             "Total Site Energy",
-                            f"{period_metrics.get('total_site_energy_kwh_yr', 0):,.0f}",
+                            f"{period_metrics.get('total_site_energy_kwh_yr', 0):,.0f} kWh/yr",
                             delta=None,
                             help="Annual site energy consumption (kWh/yr)",
                         )
                     with col_m3:
                         st.metric(
                             "Floor Area",
-                            f"{period_metrics.get('floor_area_m2', 0):,.0f}",
+                            f"{period_metrics.get('floor_area_m2', 0):,.0f} m²",
                             delta=None,
                             help="Total building floor area (m²)",
                         )
@@ -332,7 +332,7 @@ if st.session_state["active_run_id"]:
                         )
                         fig_eflh.update_layout(
                             barmode="group",
-                            yaxis_title="Equivalent Full-Load Hours",
+                            yaxis_title="Equivalent Full-Load Hours (hrs)",
                             xaxis_title="Month",
                             height=400,
                         )
