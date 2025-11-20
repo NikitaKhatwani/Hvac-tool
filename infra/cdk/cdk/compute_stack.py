@@ -67,9 +67,9 @@ class ComputeStack(Stack):
             ecs.CpuArchitecture.ARM64 if platform_arch == "arm64" else ecs.CpuArchitecture.X86_64
         )
         # EnergyPlus platform string for Dockerfile build arg
-        # Format: Linux-Ubuntu22.04-{arm64|x86_64}
+        # Format: Linux-Ubuntu24.04-{arm64|x86_64}
         self.energyplus_platform = (
-            "Linux-Ubuntu22.04-arm64" if platform_arch == "arm64" else "Linux-Ubuntu22.04-x86_64"
+            "Linux-Ubuntu24.04-arm64" if platform_arch == "arm64" else "Linux-Ubuntu24.04-x86_64"
         )
 
         # Store references for image building

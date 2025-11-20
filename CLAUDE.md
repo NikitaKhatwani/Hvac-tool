@@ -330,7 +330,7 @@ Create `.env` file in root to override defaults.
 
 - Simulator falls back to mock simulation mode (`apps/simulator/simulator/runners.py:102-104`)
 - Mock simulation generates realistic-looking results based on heuristics
-- To use real EnergyPlus: Install EnergyPlus 24.1+ and set `ENERGYPLUS_EXECUTABLE` env var
+- To use real EnergyPlus: Install EnergyPlus 25.1+ and set `ENERGYPLUS_EXECUTABLE` env var
 
 ### Database Connection Errors
 

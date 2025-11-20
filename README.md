@@ -39,7 +39,7 @@ This is a **uv workspace monorepo** with independently buildable/deployable serv
 - Python 3.11+
 - [uv](https://github.com/astral-sh/uv) package manager
 - Docker & Docker Compose
-- EnergyPlus 24.1+ (for actual simulation runs)
+- EnergyPlus 25.1+ (for actual simulation runs)
 
 ### Setup
 
@@ -229,7 +229,7 @@ DATABASE_URL=postgresql://user:pass@localhost:5432/energyplus
 REDIS_URL=redis://localhost:6379/0
 API_CORS_ORIGINS=http://localhost:8501
 JWT_SECRET=your-secret-key
-ENERGYPLUS_INSTALL_DIR=/Applications/EnergyPlus-24-1-0
+ENERGYPLUS_INSTALL_DIR=/Applications/EnergyPlus-25-1-0
 ENERGYPLUS_EXECUTABLE=energyplus
 ```
 

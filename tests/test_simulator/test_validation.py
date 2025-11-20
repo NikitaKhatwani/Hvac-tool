@@ -30,7 +30,7 @@ def temp_dir() -> Generator[Path, None, None]:
 def valid_idf_content() -> str:
     """IDF content with all required output variables, SQLite, and SimulationControl."""
     return """
-Version,24.1;
+Version,25.1;
 
 Building,
   Test Building,
@@ -77,7 +77,7 @@ RunPeriod,
 def missing_outdoor_temp_idf() -> str:
     """IDF content missing outdoor temperature variable."""
     return """
-Version,24.1;
+Version,25.1;
 
 Building,
   Test Building,
@@ -111,7 +111,7 @@ RunPeriod,
 def missing_heating_idf() -> str:
     """IDF content missing heating variable."""
     return """
-Version,24.1;
+Version,25.1;
 
 Building,
   Test Building,
@@ -145,7 +145,7 @@ RunPeriod,
 def missing_all_variables_idf() -> str:
     """IDF content missing all required variables."""
     return """
-Version,24.1;
+Version,25.1;
 
 Building,
   Test Building,
@@ -178,7 +178,7 @@ RunPeriod,
 def invalid_sqlite_simple_idf() -> str:
     """IDF content with 'Simple' SQLite option instead of 'SimpleAndTabular'."""
     return """
-Version,24.1;
+Version,25.1;
 
 Building,
   Test Building,
@@ -216,7 +216,7 @@ RunPeriod,
 def missing_sqlite_idf() -> str:
     """IDF content missing Output:SQLite statement."""
     return """
-Version,24.1;
+Version,25.1;
 
 Building,
   Test Building,
@@ -251,7 +251,7 @@ RunPeriod,
 def invalid_sim_control_no_idf() -> str:
     """IDF content with SimulationControl field 5 = NO (invalid)."""
     return """
-Version,24.1;
+Version,25.1;
 
 Building,
   Test Building,
@@ -298,7 +298,7 @@ RunPeriod,
 def missing_sim_control_idf() -> str:
     """IDF content missing SimulationControl object."""
     return """
-Version,24.1;
+Version,25.1;
 
 Building,
   Test Building,
@@ -348,7 +348,7 @@ class TestParseOutputVariables:
     def test_parse_empty_idf(self) -> None:
         """Test parsing IDF with no output variables."""
         idf_content = """
-Version,24.1;
+Version,25.1;
 
 Building,
   Test Building,
@@ -603,7 +603,7 @@ output:sqlite,
     def test_parse_missing_sqlite(self) -> None:
         """Test parsing IDF without Output:SQLite statement."""
         idf_content = """
-Version,24.1;
+Version,25.1;
 
 Building,
   Test Building,
@@ -819,7 +819,7 @@ simulationcontrol,
     def test_parse_missing_simulation_control(self) -> None:
         """Test parsing IDF without SimulationControl statement."""
         idf_content = """
-Version,24.1;
+Version,25.1;
 
 Building,
   Test Building,

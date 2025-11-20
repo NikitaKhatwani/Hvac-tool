@@ -12,7 +12,7 @@ def test_health_check_all_services_healthy(client: TestClient, mock_celery: Magi
     mock_result = MagicMock()
     mock_result.get.return_value = {
         "available": True,
-        "version_output": "EnergyPlus, Version 24.1.0",
+        "version_output": "EnergyPlus, Version 25.1.0",
         "exit_code": 0,
         "error": None,
         "executable": "/opt/energyplus/energyplus",
@@ -26,7 +26,7 @@ def test_health_check_all_services_healthy(client: TestClient, mock_celery: Magi
     assert data["status"] == "healthy"
     assert data["db"] == "connected"
     assert data["redis"] == "connected"
-    assert "EnergyPlus, Version 24.1.0" in data["worker"]
+    assert "EnergyPlus, Version 25.1.0" in data["worker"]
     assert "timestamp" in data
 
     # Verify the correct task was called
@@ -124,7 +124,7 @@ def test_health_check_worker_caching(
     mock_result = MagicMock()
     mock_result.get.return_value = {
         "available": True,
-        "version_output": "EnergyPlus, Version 24.1.0",
+        "version_output": "EnergyPlus, Version 25.1.0",
         "exit_code": 0,
         "error": None,
         "executable": "/opt/energyplus/energyplus",
@@ -134,13 +134,13 @@ def test_health_check_worker_caching(
     # Configure Redis mock to simulate caching behavior:
     # First call: cache miss (returns None), then cache is written via setex
     # Second+ calls: cache hit (returns cached value)
-    cache_value = "EnergyPlus, Version 24.1.0"
+    cache_value = "EnergyPlus, Version 25.1.0"
     mock_redis.get.side_effect = [None, cache_value, cache_value]
 
     # First request - should hit the worker (cache miss)
     response1 = client.get("/healthz")
     assert response1.status_code == 200
-    assert "EnergyPlus, Version 24.1.0" in response1.json()["worker"]
+    assert "EnergyPlus, Version 25.1.0" in response1.json()["worker"]
     assert mock_celery.send_task.call_count == 1
     # Verify cache was written
     assert mock_redis.setex.call_count == 1
@@ -148,13 +148,13 @@ def test_health_check_worker_caching(
     # Second request immediately after - should use cache (no new task)
     response2 = client.get("/healthz")
     assert response2.status_code == 200
-    assert "EnergyPlus, Version 24.1.0" in response2.json()["worker"]
+    assert "EnergyPlus, Version 25.1.0" in response2.json()["worker"]
     # Verify no additional task was sent (still only 1 call)
     assert mock_celery.send_task.call_count == 1
 
     # Third request - should also use cache
     response3 = client.get("/healthz")
     assert response3.status_code == 200
-    assert "EnergyPlus, Version 24.1.0" in response3.json()["worker"]
+    assert "EnergyPlus, Version 25.1.0" in response3.json()["worker"]
     # Still only 1 call to Celery
     assert mock_celery.send_task.call_count == 1

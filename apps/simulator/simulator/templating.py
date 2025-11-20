@@ -32,7 +32,7 @@ def render_idf(params: dict[str, Any]) -> str:
     )
 
     # Load template
-    template = env.get_template("RefBldgWarehouseNew2004_Chicago.idf")
+    template = env.get_template("AMZL_v0.idf")
 
     # Extract setpoint parameters (with defaults)
     heating_setpoint_c = params.get("heating_setpoint_c", 21.0)

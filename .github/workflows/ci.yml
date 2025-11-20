@@ -69,10 +69,10 @@ jobs:
           - "without"
         include:
           - energyplus: "with"
-            energyplus-version: "24.2.0"
-            energyplus-sha: "94a887817b"
-            energyplus-install: "24-2-0"
-            energyplus-tag: "v24.2.0a"
+            energyplus-version: "25.1.0"
+            energyplus-sha: "1c11a3d85f"
+            energyplus-install: "25-1-0"
+            energyplus-tag: "v25.1.0"
             energyplus-platform: "Linux-Ubuntu24.04"
             energyplus-arch: "x86_64"
     steps:
