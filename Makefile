@@ -1,4 +1,8 @@
-.PHONY: help install dev up down migrate seed lint format type test clean run-sim
+.PHONY: help install dev up down migrate seed lint format type test clean run-sim run-api run-worker run-ui
+
+# Load environment variables from .env file if it exists
+include .env
+export $(shell cut -d= -f1 .env)
 
 help:
 	@echo "EnergyPlus Platform - Available targets:"
@@ -26,12 +30,22 @@ dev:
 	docker-compose up postgres redis -d
 	@echo "Waiting for services to be ready..."
 	@sleep 3
-	@echo "Starting API, Worker, and UI..."
+	@echo "Starting API, Worker, and UI... with artifacts mounted at ${ARTIFACTS_BASE_PATH}"
 	@trap 'kill 0' SIGINT; \
-	(cd apps/api && uv run uvicorn app.main:app --reload --port 8000) & \
-	(cd apps/worker && uv run celery -A worker.celery_app worker --loglevel=info) & \
-	(cd apps/ui && uv run streamlit run ui/main.py --server.port 8501) & \
+	$(MAKE) run-api & \
+	$(MAKE) run-worker & \
+	$(MAKE) run-ui & \
 	wait
+
+# Per-service targets invoked via $(MAKE) so each is a separate make process
+run-api:
+	@cd apps/api && uv run uvicorn app.main:app --reload --port 8000
+
+run-worker:
+	@cd apps/worker && uv run celery -A worker.celery_app worker --loglevel=info
+
+run-ui:
+	@cd apps/ui && uv run streamlit run ui/main.py --server.port=8501
 
 up:
 	@echo "Starting Docker infrastructure..."

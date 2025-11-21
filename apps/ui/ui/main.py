@@ -1,8 +1,11 @@
-"""Main Streamlit landing page for token configuration."""
+"""Main Streamlit entry point with programmatic navigation."""
 
 import streamlit as st
 
+from core.config import get_settings
 from ui.client import get_client
+
+settings = get_settings()
 
 st.set_page_config(
     page_title="EnergyPlus Platform",
@@ -11,43 +14,44 @@ st.set_page_config(
     initial_sidebar_state="collapsed",
 )
 
-st.title("EnergyPlus Simulation Platform")
-st.markdown(
-    "Paste a valid JWT bearer token below so the UI can talk to the API "
-    "on your behalf. Tokens should include `sub`, `exp`, and optionally `roles`/`tenant`."
-)
+# Token configuration in sidebar (only when auth is enabled)
+if settings.auth_enabled:
+    with st.sidebar:
+        st.header("🔐 API Token")
+        if "api_token" not in st.session_state:
+            st.session_state["api_token"] = ""
 
-# Initialise session defaults
-if "api_token" not in st.session_state:
-    st.session_state["api_token"] = ""
-if "api_token_input" not in st.session_state:
-    st.session_state["api_token_input"] = st.session_state.get("api_token", "")
+        token_input = st.text_input(
+            "Bearer Token",
+            value=st.session_state.get("api_token", ""),
+            type="password",
+            help="Token is stored in memory for this session only.",
+            key="api_token_input",
+        )
 
-token_input = st.text_input(
-    "Bearer Token",
-    value=st.session_state.get("api_token_input", ""),
-    type="password",
-    help="Token is stored in memory for this session only. Clear the field to remove it.",
-    key="api_token_input",
-)
+        token_clean = token_input.strip() if token_input else ""
+        st.session_state["api_token"] = token_clean
 
-token_clean = token_input.strip() if token_input else ""
-if token_clean:
-    st.session_state["api_token"] = token_clean
-else:
-    st.session_state["api_token"] = ""
+        # Ensure client is updated with token
+        get_client()
 
-# Update shared API client headers (and ensure session client exists)
-client = get_client()
+        if token_clean:
+            st.success("✓ Token set")
+        else:
+            st.info("No token set")
 
-token_display = st.session_state.get("api_token")
-if token_display:
-    st.success("Bearer token applied. Subsequent API calls will include it.")
-else:
-    st.info("No token set. API calls will be unauthenticated and may be rejected.")
+# Build page list based on feature flags
+pages = [
+    st.Page("pages/unified_simulation.py", title="Simulation", icon="🔬", default=True),
+    st.Page("pages/results.py", title="Results", icon="📊"),
+    st.Page("pages/runs_history.py", title="History", icon="📜"),
+]
 
-st.divider()
-st.markdown(
-    "Use the sidebar to navigate to the different workflow pages. "
-    "Update the token here any time it changes."
-)
+# Only include these pages when not in simplified mode
+if not settings.ui_simplified_mode:
+    pages.append(st.Page("pages/design_space.py", title="Design Space", icon="🎨"))
+    pages.append(st.Page("pages/weather_files.py", title="Weather Files", icon="🌦️"))
+
+# Run the navigation
+pg = st.navigation(pages)
+pg.run()

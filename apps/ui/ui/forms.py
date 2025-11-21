@@ -4,7 +4,10 @@ from typing import Any
 
 import streamlit as st
 
+from core.config import get_settings
 from ui.client import APIClient
+
+settings = get_settings()
 
 
 def render_simulation_parameters(client: APIClient) -> dict[str, Any] | None:
@@ -29,6 +32,10 @@ def render_simulation_parameters(client: APIClient) -> dict[str, Any] | None:
         except Exception:
             weather_available = False
             weather_files = []
+
+        # Apply simplified mode: limit to 3 weather files
+        if settings.ui_simplified_mode and weather_files:
+            weather_files = weather_files[:3]
 
         if weather_available and weather_files:
             weather_options = {}
@@ -58,11 +65,12 @@ def render_simulation_parameters(client: APIClient) -> dict[str, Any] | None:
             selected_weather = None
 
     with col_weather2:
-        st.markdown("**Quick Actions**")
-        if st.form_submit_button("🌦️ Browse Weather Files", type="secondary"):
-            st.info(
-                "💡 Use the 'Weather Files' page in the sidebar to browse and select weather files."
-            )
+        if not settings.ui_simplified_mode:
+            st.markdown("**Quick Actions**")
+            if st.form_submit_button("🌦️ Browse Weather Files", type="secondary"):
+                st.info(
+                    "💡 Use the 'Weather Files' page in the sidebar to browse and select weather files."
+                )
 
     st.divider()
 

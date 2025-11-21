@@ -92,6 +92,12 @@ class Settings(BaseSettings):
     )
     service_name: str = Field(default="energyplus-platform", description="Service name for tracing")
 
+    # Feature Flags
+    ui_simplified_mode: bool = Field(
+        default=False,
+        description="Enable simplified UI mode for client demos (hides advanced features)",
+    )
+
     @field_validator("database_url", mode="before")
     @classmethod
     def _coerce_secret_json_to_dsn(cls, value: str | object) -> str | object:

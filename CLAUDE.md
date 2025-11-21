@@ -268,8 +268,24 @@ All services use `pydantic-settings` (`libs/core/core/config.py`) to read from e
 - `energyplus_executable` - Path to EnergyPlus (default: `energyplus`)
 - `simulation_timeout_seconds` - Timeout for EnergyPlus (default: `600`)
 - `auth_enabled` - Enable JWT auth (default: `False`)
+- `ui_simplified_mode` - Enable simplified UI mode for demos (default: `False`)
 
-Create `.env` file in root to override defaults.
+**Environment Configuration:**
+
+Create a `.env` file in the **project root** to override defaults. The Makefile includes `.env` and exports all variables, making them available to all services started with `make dev`.
+
+```bash
+# Create .env in project root
+cat > .env << EOF
+UI_SIMPLIFIED_MODE=true
+DATABASE_URL=postgresql://user:pass@localhost:5432/mydb
+EOF
+
+# Run services - all will pick up the environment variables
+make dev
+```
+
+For Docker/production environments, use standard environment variable injection (docker-compose `env_file`, Kubernetes ConfigMaps, ECS task definitions, etc.).
 
 ## Code Quality Standards
 
