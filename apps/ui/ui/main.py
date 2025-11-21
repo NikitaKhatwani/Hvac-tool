@@ -8,8 +8,8 @@ from ui.client import get_client
 settings = get_settings()
 
 st.set_page_config(
-    page_title="EnergyPlus Platform",
-    page_icon="🏢",
+    page_title="Amazon Quest",
+    page_icon="⚡",
     layout="wide",
     initial_sidebar_state="collapsed",
 )

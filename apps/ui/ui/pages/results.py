@@ -6,7 +6,7 @@ from ui.client import get_client
 from ui.results_display import render_results
 
 """Render the results visualization page."""
-st.title("📊 Simulation Results")
+st.title("📊 Results")
 
 client = get_client()
 

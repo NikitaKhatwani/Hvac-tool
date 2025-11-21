@@ -8,8 +8,9 @@ from ui.progress import poll_simulation_progress
 from ui.results_display import render_results
 
 """Render the unified simulation page with Parameters → Engine → Results → Export."""
-st.title("🔬 EnergyPlus Simulation Platform")
-st.markdown("Complete workflow from parameter selection to results visualization")
+st.title("⚡ Amazon Quest")
+st.caption("**Q**uick **U**tility & **E**quipment **S**izing **T**ool")
+st.markdown("---")
 
 # Initialize API client
 client = get_client()
