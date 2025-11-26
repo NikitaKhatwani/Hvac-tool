@@ -316,6 +316,10 @@ class TestExtractZoneResults:
         # Mock all the sub-functions
         with (
             patch("simulator.parsing.detect_run_periods", return_value=["Annual"]),
+            patch(
+                "simulator.parsing.get_zone_types",
+                return_value={"WEST ZONE": "perimeter", "EAST ZONE": "core"},
+            ),
             patch("simulator.parsing.calculate_monthly_eflh") as mock_eflh,
             patch("simulator.parsing.calculate_temperature_bins") as mock_bins,
         ):

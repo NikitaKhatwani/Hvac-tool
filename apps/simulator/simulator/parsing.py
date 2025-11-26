@@ -4,13 +4,16 @@ import sqlite3
 from calendar import month_name
 from collections.abc import Callable
 from pathlib import Path
-from typing import Any
+from typing import Any, Literal
 
 import pandas as pd
 
 from core.logging import get_logger
 
 logger = get_logger(__name__)
+
+# Type alias for zone classification
+ZoneType = Literal["core", "perimeter"]
 
 
 def parse_results(
@@ -106,6 +109,53 @@ def detect_run_periods(conn: sqlite3.Connection) -> list[str]:
     except Exception as e:
         logger.error("run_period_detection_failed", error=str(e), exc_info=True)
         return ["Annual"]  # Fallback to single period
+
+
+def get_zone_types(conn: sqlite3.Connection) -> dict[str, ZoneType]:
+    """
+    Determine zone types (core vs perimeter) from EnergyPlus SQL database.
+
+    A zone is classified as 'perimeter' if it has any exterior walls
+    (surfaces with ClassName='Wall' and ExtBoundCond=0).
+    Otherwise, it is classified as 'core'.
+
+    Args:
+        conn: SQLite database connection
+
+    Returns:
+        Dictionary mapping zone names to zone types ('core' or 'perimeter')
+    """
+    query = """
+    SELECT
+        z.ZoneName,
+        CASE
+            WHEN SUM(
+                CASE
+                    WHEN s.ClassName = 'Wall'
+                         AND s.ExtBoundCond = 0
+                    THEN 1
+                    ELSE 0
+                END
+            ) > 0 THEN 'perimeter'
+            ELSE 'core'
+        END AS ZoneType
+    FROM
+        Zones z
+    LEFT JOIN
+        Surfaces s
+            ON s.ZoneIndex = z.ZoneIndex
+    GROUP BY
+        z.ZoneIndex,
+        z.ZoneName
+    """
+    try:
+        df = pd.read_sql_query(query, conn)
+        zone_types = dict(zip(df["ZoneName"], df["ZoneType"], strict=True))
+        logger.info("zone_types_detected", zone_count=len(zone_types), types=zone_types)
+        return zone_types
+    except Exception as e:
+        logger.warning("zone_type_detection_failed", error=str(e))
+        return {}  # Return empty dict, caller will use fallback logic
 
 
 def calculate_coincident_peaks(
@@ -919,6 +969,9 @@ def extract_zone_results(
         zones_df = pd.read_sql_query(zones_query, conn)
         zone_areas = dict(zip(zones_df["ZoneName"], zones_df["FloorArea"], strict=True))
 
+        # Get zone types (core vs perimeter) based on exterior walls
+        zone_types = get_zone_types(conn)
+
         all_zone_results = []
 
         for period_idx, run_period_name in enumerate(run_periods):
@@ -982,8 +1035,8 @@ def extract_zone_results(
                         f"Processing {run_period_name}: {zone_name_str} ({zone_idx + 1}/{total_zones})",
                     )
 
-                # Determine zone type (simplified heuristic)
-                zone_type = "core" if "core" in zone_name_str.lower() else "perimeter"
+                # Determine zone type from SQL lookup (based on exterior walls)
+                zone_type: ZoneType = zone_types.get(zone_name_str, "perimeter")
 
                 zone_data = {
                     "run_period_name": run_period_name,
