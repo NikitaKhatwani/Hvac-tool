@@ -544,18 +544,18 @@ TEMPERATURE_BINS_REQUIREMENTS = [
 # Define required output variables for EoL Calculator ventilation data export
 VENTILATION_LOAD_REQUIREMENTS = [
     OutputVariableRequirement(
-        variable_name="Zone Mechanical Ventilation Heating Load",
+        variable_name="Zone Mechanical Ventilation Heating Load Increase Energy",
         description="Ventilation heating load required for EoL Calculator export",
         feature="calculator_export",
         error_code="MISSING_VENT_HEATING",
-        example="Output:Variable,*,Zone Mechanical Ventilation Heating Load,Hourly;",
+        example="Output:Variable,*,Zone Mechanical Ventilation Heating Load Increase Energy,Hourly;",
     ),
     OutputVariableRequirement(
-        variable_name="Zone Mechanical Ventilation Cooling Load",
+        variable_name="Zone Mechanical Ventilation Cooling Load Increase Energy",
         description="Ventilation cooling load required for EoL Calculator export",
         feature="calculator_export",
         error_code="MISSING_VENT_COOLING",
-        example="Output:Variable,*,Zone Mechanical Ventilation Cooling Load,Hourly;",
+        example="Output:Variable,*,Zone Mechanical Ventilation Cooling Load Increase Energy,Hourly;",
     ),
 ]
 

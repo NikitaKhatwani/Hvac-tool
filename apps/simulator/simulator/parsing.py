@@ -727,13 +727,13 @@ def calculate_temperature_bins(
         SELECT ReportDataDictionaryIndex
         FROM ReportDataDictionary
         WHERE ReportingFrequency = 'Hourly'
-            AND Name LIKE '%Mechanical Ventilation%Heating%'
+            AND Name = 'Zone Mechanical Ventilation Heating Load Increase Energy'
         """
         vent_cool_query = """
         SELECT ReportDataDictionaryIndex
         FROM ReportDataDictionary
         WHERE ReportingFrequency = 'Hourly'
-            AND Name LIKE '%Mechanical Ventilation%Cooling%'
+            AND Name = 'Zone Mechanical Ventilation Cooling Load Increase Energy'
         """
 
         vent_heat_vars = pd.read_sql_query(vent_heat_query, conn)
