@@ -296,7 +296,7 @@ async def list_countries(db: DBSession, user: CurrentUser) -> list[str]:
     return list(countries)
 
 
-@router.get("/{weather_id}", response_model=dict[str, Any])
+@router.get("/{weather_id}", response_model=WeatherFile)
 async def get_weather_file(weather_id: UUID4, db: DBSession, user: CurrentUser) -> WeatherFile:
     """Get metadata for a specific weather file if accessible."""
     settings = get_settings()
