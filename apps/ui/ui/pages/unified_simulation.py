@@ -7,7 +7,6 @@ from ui.forms import render_simulation_parameters
 from ui.progress import poll_simulation_progress
 from ui.results_display import render_results
 
-"""Render the unified simulation page with Parameters → Engine → Results → Export."""
 st.title("⚡ Amazon Quest")
 st.caption("**Q**uick **U**tility & **E**quipment **S**izing **T**ool")
 st.markdown("---")

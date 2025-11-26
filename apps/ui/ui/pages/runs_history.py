@@ -5,7 +5,6 @@ import streamlit as st
 
 from ui.client import get_client
 
-"""Render the runs history page."""
 st.title("📜 Runs History")
 
 client = get_client()
