@@ -10,9 +10,16 @@ from sqlmodel.sql.expression import SelectOfScalar
 
 from app.auth import UserClaims, user_has_run_access
 from app.deps import AppSettings, CeleryApp, CurrentUser, DBSession
-from core.dto import CancelRunResponse, RunCreate, RunResponse
+from core.dto import (
+    CalculatorExport,
+    CalculatorExportRow,
+    CalculatorRatios,
+    CancelRunResponse,
+    RunCreate,
+    RunResponse,
+)
 from core.logging import get_logger
-from core.models import Run, WeatherFile, WeatherFileAccess
+from core.models import Run, WeatherFile, WeatherFileAccess, ZoneResult
 
 router = APIRouter()
 logger = get_logger(__name__)
@@ -255,4 +262,505 @@ async def cancel_run(
         run_id=run_id,
         status=run.status,
         message=message,
+    )
+
+
+# Temperature bin labels for EoL Calculator (5°F increments from -15 to 115°F)
+# Note: Format includes space after comma to match calculator: "[lower, upper)"
+CALCULATOR_BIN_LABELS = [f"[{i}, {i+5})" for i in range(-15, 115, 5)]
+
+
+def _extract_space_type(zone_name: str) -> str:
+    """Extract space type from zone name based on naming convention.
+
+    Zone names follow patterns like:
+    - Office_1_ecac3430, Office_2_add0b8ec -> "Office"
+    - Warehouse_core_e1ad2378, Warehouse_peri_1_7f46a520 -> "Warehouse"
+
+    Returns the space type (capitalized) or "Unknown" if pattern not recognized.
+    """
+    zone_name_upper = zone_name.upper()
+    if zone_name_upper.startswith("OFFICE"):
+        return "Office"
+    elif zone_name_upper.startswith("WAREHOUSE"):
+        return "Warehouse"
+    elif zone_name_upper.startswith("BREAKROOM"):
+        return "Breakroom"
+    else:
+        # Fallback: try to extract first word before underscore
+        parts = zone_name.split("_")
+        if parts:
+            return parts[0].capitalize()
+        return "Unknown"
+
+
+@router.get("/{run_id}/calculator-export", response_model=CalculatorExport)
+async def get_calculator_export(
+    run_id: UUID,
+    db: DBSession,
+    user: CurrentUser,
+    settings: AppSettings,
+    template_type: str = "AMZL",
+    version: str = "1.0",
+    applicable_region: str = "NA",
+    city: str | None = None,
+    run_period_name: str | None = None,
+) -> CalculatorExport:
+    """Export simulation results in EoL Calculator format.
+
+    Transforms Quest zone results into the format expected by the HVAC End-of-Life
+    Calculator spreadsheet. Returns normalized energy distributions by temperature
+    bin for each zone type, grouped by space type (Warehouse, Office, etc.).
+
+    Space types are automatically detected from zone names:
+    - Zone names starting with "Office_" -> Office space type
+    - Zone names starting with "Warehouse_" -> Warehouse space type
+    - Zone names starting with "Breakroom_" -> Breakroom space type
+
+    Each space type group is normalized to 100% independently.
+
+    Building name is auto-generated as: {Location}-{Template}_{Version}_{Region}-{SpaceType}
+    Example: Boston-Logan Intl AP-AMZL_1.0_NA-Office
+
+    Args:
+        run_id: Simulation run ID
+        template_type: Template type identifier (default: AMZL)
+        version: Version identifier (default: 1.0)
+        applicable_region: Region - NA or EU (default: NA)
+        city: City/location name (default: derived from weather file)
+        run_period_name: Specific run period to export (default: first available)
+    """
+    # Verify run exists and user has access
+    run = db.get(Run, run_id)
+    if not run:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Run not found")
+    _ensure_run_access(run, user, settings)
+
+    # Check run is completed
+    if run.status != "completed":
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail=f"Cannot export calculator data for run with status '{run.status}'. Run must be completed.",
+        )
+
+    # Get city/location from weather file if not provided
+    export_city = city or ""
+    if not export_city and run.params:
+        weather_file_id = run.params.get("weather_file_id")
+        if weather_file_id:
+            # Try to find weather file and get city
+            weather = None
+            try:
+                weather_uuid = UUID(weather_file_id)
+                weather = db.get(WeatherFile, weather_uuid)
+            except ValueError:
+                weather = db.exec(
+                    select(WeatherFile).where(WeatherFile.wmo_station == weather_file_id)
+                ).first()
+            if weather and weather.city:
+                export_city = weather.city
+
+    # Generate design_space_file from simulation params
+    params = run.params or {}
+    design_space_parts = [template_type]
+    # Add key parameter values to the design space file string
+    if params.get("roof_u_value_w_per_m2_k"):
+        design_space_parts.append(f"roof_u={params['roof_u_value_w_per_m2_k']}")
+    if params.get("wall_u_value_w_per_m2_k"):
+        design_space_parts.append(f"wall_u={params['wall_u_value_w_per_m2_k']}")
+    if params.get("lighting_power_density_w_per_m2"):
+        design_space_parts.append(f"lpd={params['lighting_power_density_w_per_m2']}")
+    if params.get("equipment_power_density_w_per_m2"):
+        design_space_parts.append(f"epd={params['equipment_power_density_w_per_m2']}")
+    if params.get("heating_setpoint_c"):
+        design_space_parts.append(f"htg_sp={params['heating_setpoint_c']}")
+    if params.get("cooling_setpoint_c"):
+        design_space_parts.append(f"clg_sp={params['cooling_setpoint_c']}")
+    design_space_file = "_".join(design_space_parts)
+
+    # Get zone results for this run
+    query = select(ZoneResult).where(ZoneResult.run_id == run_id)
+    if run_period_name:
+        query = query.where(ZoneResult.run_period_name == run_period_name)
+    zone_results = db.exec(query).all()
+
+    if not zone_results:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail="No zone results found for this run",
+        )
+
+    # If no run_period specified, use the first one found
+    if not run_period_name:
+        run_period_name = zone_results[0].run_period_name
+        zone_results = [z for z in zone_results if z.run_period_name == run_period_name]
+
+    # Filter out "building" aggregate and group zones by space type
+    individual_zones = [z for z in zone_results if z.zone_type != "building"]
+
+    # Group zones by space type (derived from zone name)
+    zones_by_space_type: dict[str, list[ZoneResult]] = {}
+    for zone in individual_zones:
+        space_type = _extract_space_type(zone.zone_name)
+        if space_type not in zones_by_space_type:
+            zones_by_space_type[space_type] = []
+        zones_by_space_type[space_type].append(zone)
+
+    export_notes: list[str] = []
+    ventilation_estimated = False
+
+    # Check for ventilation data availability
+    has_vent_data = any(
+        z.demand_bins and z.demand_bins.get("ventilation_heating") for z in zone_results
+    )
+    if not has_vent_data:
+        ventilation_estimated = True
+        export_notes.append(
+            "Ventilation loads estimated at 25% of total (EnergyPlus ventilation data not available)"
+        )
+
+    # Default ventilation fraction when estimation is needed
+    estimated_vent_fraction = 0.25
+
+    # Build export rows
+    heating_splits: list[CalculatorExportRow] = []
+    cooling_splits: list[CalculatorExportRow] = []
+    ratios: list[CalculatorRatios] = []
+
+    # Track all space types for top-level summary
+    all_space_types: list[str] = sorted(zones_by_space_type.keys())
+
+    # Calculate total building cooling for area_ratio calculation across all space types
+    total_building_cooling = sum(z.coincident_peak_cool_w for z in individual_zones)
+
+    # Process each space type group independently (each sums to 100%)
+    for space_type in all_space_types:
+        space_zones = zones_by_space_type[space_type]
+
+        # Generate building_name for this space type
+        template_version_region = f"{template_type}_{version}_{applicable_region}"
+        building_name = f"{export_city}-{template_version_region}-{space_type}"
+
+        # Separate zones by type within this space type
+        core_zones = [z for z in space_zones if z.zone_type == "core"]
+        perimeter_zones = [z for z in space_zones if z.zone_type == "perimeter"]
+
+        # Initialize raw bin accumulators for this space type
+        core_heating_raw: dict[str, float] = dict.fromkeys(CALCULATOR_BIN_LABELS, 0.0)
+        core_cooling_raw: dict[str, float] = dict.fromkeys(CALCULATOR_BIN_LABELS, 0.0)
+        core_vent_heating_raw: dict[str, float] = dict.fromkeys(CALCULATOR_BIN_LABELS, 0.0)
+        core_vent_cooling_raw: dict[str, float] = dict.fromkeys(CALCULATOR_BIN_LABELS, 0.0)
+        perim_heating_raw: dict[str, float] = dict.fromkeys(CALCULATOR_BIN_LABELS, 0.0)
+        perim_cooling_raw: dict[str, float] = dict.fromkeys(CALCULATOR_BIN_LABELS, 0.0)
+        perim_vent_heating_raw: dict[str, float] = dict.fromkeys(CALCULATOR_BIN_LABELS, 0.0)
+        perim_vent_cooling_raw: dict[str, float] = dict.fromkeys(CALCULATOR_BIN_LABELS, 0.0)
+
+        # Collect core zone raw values
+        for zone in core_zones:
+            if zone.demand_bins:
+                fahrenheit_bins = zone.demand_bins.get("fahrenheit", {})
+                for label in CALCULATOR_BIN_LABELS:
+                    bin_data = fahrenheit_bins.get(label, {})
+                    if isinstance(bin_data, dict):
+                        core_heating_raw[label] += bin_data.get("heating_kwh", 0.0)
+                        core_cooling_raw[label] += bin_data.get("cooling_kwh", 0.0)
+
+                # Extract ventilation bins if available
+                if zone.demand_bins.get("ventilation_heating"):
+                    for label in CALCULATOR_BIN_LABELS:
+                        core_vent_heating_raw[label] += zone.demand_bins["ventilation_heating"].get(
+                            label, 0.0
+                        )
+                        core_vent_cooling_raw[label] += zone.demand_bins["ventilation_cooling"].get(
+                            label, 0.0
+                        )
+
+        # Collect perimeter zone raw values
+        for zone in perimeter_zones:
+            if zone.demand_bins:
+                fahrenheit_bins = zone.demand_bins.get("fahrenheit", {})
+                for label in CALCULATOR_BIN_LABELS:
+                    bin_data = fahrenheit_bins.get(label, {})
+                    if isinstance(bin_data, dict):
+                        perim_heating_raw[label] += bin_data.get("heating_kwh", 0.0)
+                        perim_cooling_raw[label] += bin_data.get("cooling_kwh", 0.0)
+
+                if zone.demand_bins.get("ventilation_heating"):
+                    for label in CALCULATOR_BIN_LABELS:
+                        perim_vent_heating_raw[label] += zone.demand_bins[
+                            "ventilation_heating"
+                        ].get(label, 0.0)
+                        perim_vent_cooling_raw[label] += zone.demand_bins[
+                            "ventilation_cooling"
+                        ].get(label, 0.0)
+
+        # Calculate space type totals for normalization (each space type sums to 100%)
+        # Note: Do NOT adjust totals for ventilation - the fractions handle that
+        space_total_heating = sum(core_heating_raw.values()) + sum(perim_heating_raw.values())
+        space_total_cooling = sum(core_cooling_raw.values()) + sum(perim_cooling_raw.values())
+
+        # Calculate total cooling for ratio calculations within this space type
+        space_total_cooling_peak = sum(z.coincident_peak_cool_w for z in space_zones)
+
+        # Generate template version keys for ratios
+        template_version_region_space = f"{template_version_region}_{space_type}"
+        template_version_region_city_space = f"{template_version_region}_{export_city}_{space_type}"
+
+        # Process Core zones for this space type
+        if core_zones:
+            if ventilation_estimated:
+                core_heating_norm = {
+                    k: v / space_total_heating * (1 - estimated_vent_fraction)
+                    if space_total_heating > 0
+                    else 0.0
+                    for k, v in core_heating_raw.items()
+                }
+                core_cooling_norm = {
+                    k: v / space_total_cooling * (1 - estimated_vent_fraction)
+                    if space_total_cooling > 0
+                    else 0.0
+                    for k, v in core_cooling_raw.items()
+                }
+                core_vent_heating_norm = {
+                    k: v / space_total_heating * estimated_vent_fraction
+                    if space_total_heating > 0
+                    else 0.0
+                    for k, v in core_heating_raw.items()
+                }
+                core_vent_cooling_norm = {
+                    k: v / space_total_cooling * estimated_vent_fraction
+                    if space_total_cooling > 0
+                    else 0.0
+                    for k, v in core_cooling_raw.items()
+                }
+            else:
+                core_heating_norm = (
+                    {k: v / space_total_heating for k, v in core_heating_raw.items()}
+                    if space_total_heating > 0
+                    else dict.fromkeys(CALCULATOR_BIN_LABELS, 0.0)
+                )
+                core_cooling_norm = (
+                    {k: v / space_total_cooling for k, v in core_cooling_raw.items()}
+                    if space_total_cooling > 0
+                    else dict.fromkeys(CALCULATOR_BIN_LABELS, 0.0)
+                )
+                core_vent_heating_norm = (
+                    {k: v / space_total_heating for k, v in core_vent_heating_raw.items()}
+                    if space_total_heating > 0
+                    else dict.fromkeys(CALCULATOR_BIN_LABELS, 0.0)
+                )
+                core_vent_cooling_norm = (
+                    {k: v / space_total_cooling for k, v in core_vent_cooling_raw.items()}
+                    if space_total_cooling > 0
+                    else dict.fromkeys(CALCULATOR_BIN_LABELS, 0.0)
+                )
+
+            heating_splits.append(
+                CalculatorExportRow(
+                    building_name=building_name,
+                    space_type=space_type,
+                    source="Core",
+                    template_type=template_type,
+                    version=version,
+                    applicable_region=applicable_region,
+                    city=export_city,
+                    design_space_file=design_space_file,
+                    bin_values=core_heating_norm,
+                )
+            )
+            heating_splits.append(
+                CalculatorExportRow(
+                    building_name=building_name,
+                    space_type=space_type,
+                    source="Ventilation_Core",
+                    template_type=template_type,
+                    version=version,
+                    applicable_region=applicable_region,
+                    city=export_city,
+                    design_space_file=design_space_file,
+                    bin_values=core_vent_heating_norm,
+                )
+            )
+            cooling_splits.append(
+                CalculatorExportRow(
+                    building_name=building_name,
+                    space_type=space_type,
+                    source="Core",
+                    template_type=template_type,
+                    version=version,
+                    applicable_region=applicable_region,
+                    city=export_city,
+                    design_space_file=design_space_file,
+                    bin_values=core_cooling_norm,
+                )
+            )
+            cooling_splits.append(
+                CalculatorExportRow(
+                    building_name=building_name,
+                    space_type=space_type,
+                    source="Ventilation_Core",
+                    template_type=template_type,
+                    version=version,
+                    applicable_region=applicable_region,
+                    city=export_city,
+                    design_space_file=design_space_file,
+                    bin_values=core_vent_cooling_norm,
+                )
+            )
+
+        # Process Perimeter zones for this space type
+        if perimeter_zones:
+            if ventilation_estimated:
+                perim_heating_norm = {
+                    k: v / space_total_heating * (1 - estimated_vent_fraction)
+                    if space_total_heating > 0
+                    else 0.0
+                    for k, v in perim_heating_raw.items()
+                }
+                perim_cooling_norm = {
+                    k: v / space_total_cooling * (1 - estimated_vent_fraction)
+                    if space_total_cooling > 0
+                    else 0.0
+                    for k, v in perim_cooling_raw.items()
+                }
+                perim_vent_heating_norm = {
+                    k: v / space_total_heating * estimated_vent_fraction
+                    if space_total_heating > 0
+                    else 0.0
+                    for k, v in perim_heating_raw.items()
+                }
+                perim_vent_cooling_norm = {
+                    k: v / space_total_cooling * estimated_vent_fraction
+                    if space_total_cooling > 0
+                    else 0.0
+                    for k, v in perim_cooling_raw.items()
+                }
+            else:
+                perim_heating_norm = (
+                    {k: v / space_total_heating for k, v in perim_heating_raw.items()}
+                    if space_total_heating > 0
+                    else dict.fromkeys(CALCULATOR_BIN_LABELS, 0.0)
+                )
+                perim_cooling_norm = (
+                    {k: v / space_total_cooling for k, v in perim_cooling_raw.items()}
+                    if space_total_cooling > 0
+                    else dict.fromkeys(CALCULATOR_BIN_LABELS, 0.0)
+                )
+                perim_vent_heating_norm = (
+                    {k: v / space_total_heating for k, v in perim_vent_heating_raw.items()}
+                    if space_total_heating > 0
+                    else dict.fromkeys(CALCULATOR_BIN_LABELS, 0.0)
+                )
+                perim_vent_cooling_norm = (
+                    {k: v / space_total_cooling for k, v in perim_vent_cooling_raw.items()}
+                    if space_total_cooling > 0
+                    else dict.fromkeys(CALCULATOR_BIN_LABELS, 0.0)
+                )
+
+            heating_splits.append(
+                CalculatorExportRow(
+                    building_name=building_name,
+                    space_type=space_type,
+                    source="Perim",
+                    template_type=template_type,
+                    version=version,
+                    applicable_region=applicable_region,
+                    city=export_city,
+                    design_space_file=design_space_file,
+                    bin_values=perim_heating_norm,
+                )
+            )
+            heating_splits.append(
+                CalculatorExportRow(
+                    building_name=building_name,
+                    space_type=space_type,
+                    source="Ventilation_Perim",
+                    template_type=template_type,
+                    version=version,
+                    applicable_region=applicable_region,
+                    city=export_city,
+                    design_space_file=design_space_file,
+                    bin_values=perim_vent_heating_norm,
+                )
+            )
+            cooling_splits.append(
+                CalculatorExportRow(
+                    building_name=building_name,
+                    space_type=space_type,
+                    source="Perim",
+                    template_type=template_type,
+                    version=version,
+                    applicable_region=applicable_region,
+                    city=export_city,
+                    design_space_file=design_space_file,
+                    bin_values=perim_cooling_norm,
+                )
+            )
+            cooling_splits.append(
+                CalculatorExportRow(
+                    building_name=building_name,
+                    space_type=space_type,
+                    source="Ventilation_Perim",
+                    template_type=template_type,
+                    version=version,
+                    applicable_region=applicable_region,
+                    city=export_city,
+                    design_space_file=design_space_file,
+                    bin_values=perim_vent_cooling_norm,
+                )
+            )
+
+        # Add ONE ratio entry per space type (area_ratio sums to 100% across all space types)
+        # Note: area_ratio uses cooling load as proxy for floor area (sums to 1.0)
+        # cooling_ratio = cooling_energy / (cooling_energy + heating_energy) for this space type
+        space_total_cooling_energy = space_total_cooling  # Already calculated above
+        space_total_heating_energy = space_total_heating  # Already calculated above
+        space_total_energy = space_total_cooling_energy + space_total_heating_energy
+
+        ratios.append(
+            CalculatorRatios(
+                building_name=building_name,
+                template_version_region=template_version_region,
+                template_version_region_space=template_version_region_space,
+                template_version_region_city_space=template_version_region_city_space,
+                city=export_city,
+                design_space_file=design_space_file,
+                area_ratio=(
+                    space_total_cooling_peak / total_building_cooling
+                    if total_building_cooling > 0
+                    else 1.0 / len(all_space_types)
+                ),
+                cooling_ratio=(
+                    space_total_cooling_energy / space_total_energy
+                    if space_total_energy > 0
+                    else 0.5
+                ),
+            )
+        )
+
+    # Peak splits use same distribution as energy but exclude ventilation rows
+    # (Peak splits only include Core and Perim, not Ventilation_Core/Perim)
+    peak_heating_splits = [
+        row for row in heating_splits if not row.source.startswith("Ventilation")
+    ]
+    peak_cooling_splits = [
+        row for row in cooling_splits if not row.source.startswith("Ventilation")
+    ]
+
+    # Use first space type for top-level summary (or combined name)
+    summary_space_type = all_space_types[0] if all_space_types else "Unknown"
+    template_version_region = f"{template_type}_{version}_{applicable_region}"
+    summary_building_name = f"{export_city}-{template_version_region}-{summary_space_type}"
+
+    return CalculatorExport(
+        run_id=run_id,
+        building_name=summary_building_name,
+        space_type=summary_space_type,
+        heating_zone_splits=heating_splits,
+        cooling_zone_splits=cooling_splits,
+        peak_heating_zone_splits=peak_heating_splits,
+        peak_cooling_zone_splits=peak_cooling_splits,
+        ratios=ratios,
+        ventilation_estimated=ventilation_estimated,
+        export_notes=export_notes,
     )

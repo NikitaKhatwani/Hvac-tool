@@ -225,6 +225,9 @@ def render_results(
             # Temperature bins visualization
             _render_temperature_bins(building_zone)
 
+            # Calculator export
+            _render_calculator_export(client, run_id, selected_period, run)
+
     except Exception as e:
         st.warning(f"Could not load zone results: {e}")
 
@@ -331,6 +334,292 @@ def _render_temperature_bins(building_zone: dict[str, Any] | None) -> None:
             st.plotly_chart(fig_c, use_container_width=True)
         else:
             st.info("Celsius bin data not available")
+
+
+def _render_calculator_export(
+    client: APIClient, run_id: str, selected_period: str | None, run: dict[str, Any]
+) -> None:
+    """Render EoL Calculator export section with copy-to-clipboard."""
+    st.subheader("📤 Export to EoL Calculator")
+
+    with st.expander("ℹ️ How to use this export", expanded=False):
+        st.markdown("""
+**Purpose:** Export simulation results to populate the HVAC End-of-Life Calculator spreadsheet.
+
+**Steps:**
+1. Fill in the export configuration fields below
+2. Click **Generate Export Data** to create the export
+3. For each tab (HeatingZoneSplits, CoolingZoneSplits, etc.):
+   - Click inside the text area
+   - Select all text (Ctrl+A / Cmd+A)
+   - Copy (Ctrl+C / Cmd+C)
+   - Open the corresponding tab in the EoL Calculator spreadsheet
+   - Paste into the first empty row (Ctrl+V / Cmd+V)
+
+**Data Format:**
+- Values are normalized percentages (sum to 1.0 per space type)
+- Temperature bins are 5°F increments from -15°F to 115°F
+- Zone sources: Core, Perim, Ventilation_Core, Ventilation_Perim
+
+**Space Types:**
+- Automatically detected from zone names (e.g., Office_, Warehouse_, Breakroom_)
+- Each space type group is normalized to 100% independently
+- Example: Warehouse (Core + Perim) = 100%, Office (Core + Perim) = 100%
+
+**Building Name:**
+- Auto-generated as: `{Location}-{Template}_{Version}_{Region}-{SpaceType}`
+- Example: `Boston-Logan Intl AP-AMZL_1.0_NA-Warehouse`
+
+**Notes:**
+- If ventilation data is not available from EnergyPlus, it will be estimated at 25% of total load
+        """)
+
+    # Get location from weather file if available
+    default_location = ""
+    params = run.get("params", {})
+    weather_file_id = params.get("weather_file_id")
+    if weather_file_id:
+        try:
+            weather_info = client.get_weather_file(weather_file_id)
+            if weather_info and weather_info.get("city"):
+                default_location = weather_info["city"]
+        except Exception:  # noqa: S110 - intentional fallback to empty default
+            pass
+
+    # Input fields for export configuration
+    col1, col2 = st.columns(2)
+    with col1:
+        location = st.text_input(
+            "Location",
+            value=default_location,
+            key=f"calc_location_{run_id}",
+            help="Location name (derived from weather file, used in building_name)",
+        )
+    with col2:
+        applicable_region = st.selectbox(
+            "Region",
+            options=["NA", "EU"],
+            key=f"calc_region_{run_id}",
+            help="Applicable region (North America or Europe)",
+        )
+
+    col3, col4 = st.columns(2)
+    with col3:
+        template_type = st.text_input(
+            "Template Type",
+            value="AMZL",
+            key=f"calc_template_{run_id}",
+            help="Template type identifier",
+        )
+    with col4:
+        version = st.text_input(
+            "Version",
+            value="1.0",
+            key=f"calc_version_{run_id}",
+            help="Version identifier",
+        )
+
+    # Show preview of auto-generated building name (SpaceType is detected from zone names)
+    preview_name = f"{location}-{template_type}_{version}_{applicable_region}-<SpaceType>"
+    st.caption(f"**Building Name pattern:** `{preview_name}` (SpaceType auto-detected from zones)")
+
+    if st.button("Generate Export Data", key=f"calc_export_btn_{run_id}"):
+        try:
+            with st.spinner("Generating calculator export..."):
+                export_data = client.get_calculator_export(
+                    run_id,
+                    template_type=template_type,
+                    version=version,
+                    applicable_region=applicable_region,
+                    city=location,
+                    run_period_name=selected_period,
+                )
+
+            if export_data:
+                # Show warnings if any
+                if export_data.get("export_notes"):
+                    for note in export_data["export_notes"]:
+                        st.warning(f"⚠️ {note}")
+
+                # Create tabs for each calculator sheet
+                tabs = st.tabs(
+                    [
+                        "HeatingZoneSplits",
+                        "CoolingZoneSplits",
+                        "PeakHeatingZoneSplits",
+                        "PeakCoolingZoneSplits",
+                        "Ratios",
+                    ]
+                )
+
+                with tabs[0]:
+                    _render_export_tab(
+                        export_data.get("heating_zone_splits", []),
+                        "HeatingZoneSplits",
+                        run_id,
+                    )
+
+                with tabs[1]:
+                    _render_export_tab(
+                        export_data.get("cooling_zone_splits", []),
+                        "CoolingZoneSplits",
+                        run_id,
+                    )
+
+                with tabs[2]:
+                    _render_export_tab(
+                        export_data.get("peak_heating_zone_splits", []),
+                        "PeakHeatingZoneSplits",
+                        run_id,
+                    )
+
+                with tabs[3]:
+                    _render_export_tab(
+                        export_data.get("peak_cooling_zone_splits", []),
+                        "PeakCoolingZoneSplits",
+                        run_id,
+                    )
+
+                with tabs[4]:
+                    _render_ratios_tab(
+                        export_data.get("ratios", []),
+                        run_id,
+                    )
+
+        except Exception as e:
+            st.error(f"Failed to generate export: {e}")
+
+
+def _render_export_tab(rows: list[dict[str, Any]], tab_name: str, run_id: str) -> None:
+    """Render a single calculator export tab with TSV data."""
+    if not rows:
+        st.info(f"No data available for {tab_name}")
+        return
+
+    # Get temperature bin labels from first row
+    first_row = rows[0]
+    bin_labels = sorted(first_row.get("bin_values", {}).keys(), key=_sort_bin_key)
+
+    # Build TSV data (no headers - users append to existing tables)
+    # Different column orders for different tabs:
+    # HeatingZoneSplits/CoolingZoneSplits:
+    #   building_name, SpaceType, Source, template_type, version, applicable_region, city, design_space_file
+    # PeakHeatingZoneSplits/PeakCoolingZoneSplits:
+    #   building_name, Source, template_type, version, applicable_region, city, space, design_space_file
+    is_peak_tab = tab_name.startswith("Peak")
+    tsv_lines = []
+
+    for row in rows:
+        bin_values = row.get("bin_values", {})
+        if is_peak_tab:
+            # Peak tabs: building_name, Source, template_type, version, applicable_region, city, space, design_space_file
+            values = [
+                row.get("building_name", ""),
+                row.get("source", ""),
+                row.get("template_type", ""),
+                row.get("version", ""),
+                row.get("applicable_region", ""),
+                row.get("city", ""),
+                row.get("space_type", ""),  # "space" column in peak tabs
+                row.get("design_space_file", ""),
+            ]
+        else:
+            # Regular tabs: building_name, SpaceType, Source, template_type, version, applicable_region, city, design_space_file
+            values = [
+                row.get("building_name", ""),
+                row.get("space_type", ""),
+                row.get("source", ""),
+                row.get("template_type", ""),
+                row.get("version", ""),
+                row.get("applicable_region", ""),
+                row.get("city", ""),
+                row.get("design_space_file", ""),
+            ]
+        values += [f"{bin_values.get(label, 0):.6f}" for label in bin_labels]
+        tsv_lines.append("\t".join(values))
+
+    tsv_data = "\n".join(tsv_lines)
+
+    st.text_area(
+        f"📋 {tab_name} (copy and paste into Excel)",
+        value=tsv_data,
+        height=150,
+        key=f"tsv_{tab_name}_{run_id}",
+        help="Select all (Ctrl+A) and copy (Ctrl+C), then paste into the calculator spreadsheet",
+    )
+
+    # Preview as table
+    with st.expander("Preview data"):
+        preview_data = []
+        for row in rows:
+            bin_values = row.get("bin_values", {})
+            if is_peak_tab:
+                preview_row = {
+                    "building_name": row.get("building_name", ""),
+                    "Source": row.get("source", ""),
+                    "space": row.get("space_type", ""),
+                }
+            else:
+                preview_row = {
+                    "building_name": row.get("building_name", ""),
+                    "SpaceType": row.get("space_type", ""),
+                    "Source": row.get("source", ""),
+                }
+            # Only show first and last few bins for readability
+            for i, label in enumerate(bin_labels):
+                if i < 3 or i >= len(bin_labels) - 3:
+                    preview_row[label] = f"{bin_values.get(label, 0):.4f}"
+                elif i == 3:
+                    preview_row["..."] = "..."
+            preview_data.append(preview_row)
+        import pandas as pd
+
+        st.dataframe(pd.DataFrame(preview_data), use_container_width=True)
+
+
+def _render_ratios_tab(ratios: list[dict[str, Any]], run_id: str) -> None:
+    """Render the Ratios tab export."""
+    if not ratios:
+        st.info("No ratios data available")
+        return
+
+    # Build TSV data (no headers - users append to existing tables)
+    # Column order: building_name, template_version_region, template_version_region_space,
+    #               template_version_region_city_space, city, design_space_file, area_ratio, cooling_ratio
+    tsv_lines = []
+
+    for row in ratios:
+        values = [
+            row.get("building_name", ""),
+            row.get("template_version_region", ""),
+            row.get("template_version_region_space", ""),
+            row.get("template_version_region_city_space", ""),
+            row.get("city", ""),
+            row.get("design_space_file", ""),
+            f"{row.get('area_ratio', 0):.4f}",
+            f"{row.get('cooling_ratio', 0):.4f}",
+        ]
+        tsv_lines.append("\t".join(values))
+
+    tsv_data = "\n".join(tsv_lines)
+
+    st.text_area(
+        "📋 Ratios (copy and paste into Excel)",
+        value=tsv_data,
+        height=100,
+        key=f"tsv_ratios_{run_id}",
+        help="Select all (Ctrl+A) and copy (Ctrl+C), then paste into the calculator spreadsheet",
+    )
+
+
+def _sort_bin_key(label: str) -> float:
+    """Sort temperature bin labels by their lower bound."""
+    # Extract the lower bound from labels like "[-15,-10)" or "[0,5)"
+    try:
+        lower = label.split(",")[0].replace("[", "").replace("(", "")
+        return float(lower)
+    except (ValueError, IndexError):
+        return 0.0
 
 
 def _render_timeseries(client: APIClient, run_id: str, selected_period: str | None) -> None:

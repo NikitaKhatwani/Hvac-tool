@@ -130,3 +130,92 @@ class HealthResponse(BaseModel):
     redis: str | None = None
     worker: str | None = None
     timestamp: datetime
+
+
+# EoL Calculator Export DTOs
+# These models format Quest simulation data for the HVAC End-of-Life Calculator spreadsheet
+
+
+class CalculatorExportRow(BaseModel):
+    """Single row for EoL Calculator zone splits tabs.
+
+    Format matches HeatingZoneSplits, CoolingZoneSplits, etc. tabs in the calculator.
+    Each row represents energy distribution for a building/zone type combination.
+
+    Column order in calculator:
+    building_name, SpaceType, Source, template_type, version, applicable_region,
+    city, design_space_file, [temperature bins...]
+    """
+
+    building_name: str = Field(description="Building identifier (from run or user-provided)")
+    space_type: str = Field(description="Space type (e.g., 'Office', 'Retail')")
+    source: str = Field(description="Zone source: Core, Perim, Ventilation_Core, Ventilation_Perim")
+    # Additional metadata columns required by calculator
+    template_type: str = Field(default="", description="Template type (optional)")
+    version: str = Field(default="", description="Version (optional)")
+    applicable_region: str = Field(default="", description="Applicable region (optional)")
+    city: str = Field(default="", description="City name (optional)")
+    design_space_file: str = Field(default="", description="Design space file reference (optional)")
+    # Temperature bin values (5°F increments from -15 to 115°F)
+    # Keys are bin labels like "[-15, -10)", values are normalized percentages (sum to 1.0)
+    bin_values: dict[str, float] = Field(
+        description="Normalized energy percentages per temperature bin"
+    )
+
+
+class CalculatorRatios(BaseModel):
+    """Ratios tab data for EoL Calculator.
+
+    Contains area and cooling load distribution ratios.
+
+    Column order in calculator:
+    building_name, template_version_region, template_version_region_space,
+    template_version_region_city_space, city, design_space_file, area_ratio, cooling_ratio
+    """
+
+    building_name: str
+    template_version_region: str = Field(default="", description="Template version region key")
+    template_version_region_space: str = Field(
+        default="", description="Template version region space key"
+    )
+    template_version_region_city_space: str = Field(default="", description="Full template key")
+    city: str = Field(default="", description="City name")
+    design_space_file: str = Field(default="", description="Design space file reference")
+    area_ratio: float = Field(description="Ratio of zone floor area to total building area")
+    cooling_ratio: float = Field(description="Ratio of zone cooling load to total cooling load")
+
+
+class CalculatorExport(BaseModel):
+    """Complete export package for EoL Calculator spreadsheet.
+
+    Contains data formatted for all calculator input tabs:
+    - HeatingZoneSplits: Heating energy distribution by temperature bin
+    - CoolingZoneSplits: Cooling energy distribution by temperature bin
+    - PeakHeatingZoneSplits: Peak heating load distribution
+    - PeakCoolingZoneSplits: Peak cooling load distribution
+    - Ratios: Area and load distribution ratios
+    """
+
+    run_id: UUID
+    building_name: str = Field(description="Building name for calculator reference")
+    space_type: str = Field(default="Office", description="Default space type for all zones")
+    heating_zone_splits: list[CalculatorExportRow] = Field(
+        description="Heating energy distribution by zone source and temperature bin"
+    )
+    cooling_zone_splits: list[CalculatorExportRow] = Field(
+        description="Cooling energy distribution by zone source and temperature bin"
+    )
+    peak_heating_zone_splits: list[CalculatorExportRow] = Field(
+        description="Peak heating load distribution (placeholder, typically same as energy)"
+    )
+    peak_cooling_zone_splits: list[CalculatorExportRow] = Field(
+        description="Peak cooling load distribution (placeholder, typically same as energy)"
+    )
+    ratios: list[CalculatorRatios] = Field(description="Area and cooling load ratios per zone type")
+    # Export metadata
+    ventilation_estimated: bool = Field(
+        default=False, description="True if ventilation loads were estimated (not from E+ data)"
+    )
+    export_notes: list[str] = Field(
+        default_factory=list, description="Notes or warnings about the export data"
+    )

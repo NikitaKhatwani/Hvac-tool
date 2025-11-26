@@ -91,6 +91,51 @@ class APIClient:
         result: list[dict[str, Any]] = response.json()
         return result
 
+    def get_calculator_export(
+        self,
+        run_id: str,
+        template_type: str = "AMZL",
+        version: str = "1.0",
+        applicable_region: str = "NA",
+        city: str = "",
+        run_period_name: str | None = None,
+    ) -> dict[str, Any]:
+        """Get calculator export data for a specific run.
+
+        Space types are automatically detected from zone names (Warehouse, Office, etc.).
+        Each space type group is normalized to 100% independently.
+
+        Building name is auto-generated as: {Location}-{Template}_{Version}_{Region}-{SpaceType}
+
+        Args:
+            run_id: Run ID
+            template_type: Template type identifier (default: AMZL)
+            version: Version identifier (default: 1.0)
+            applicable_region: Region - NA or EU (default: NA)
+            city: Location name (default: derived from weather file)
+            run_period_name: Optional run period to filter by
+
+        Returns:
+            Calculator export data with zone splits and ratios
+        """
+        params: dict[str, Any] = {
+            "template_type": template_type,
+            "version": version,
+            "applicable_region": applicable_region,
+        }
+        if city:
+            params["city"] = city
+        if run_period_name:
+            params["run_period_name"] = run_period_name
+
+        response = self.session.get(
+            f"{self.base_url}/runs/{run_id}/calculator-export",
+            params=params,
+        )
+        response.raise_for_status()
+        result: dict[str, Any] = response.json()
+        return result
+
     def get_timeseries(self, run_id: str, run_period_name: str | None = None) -> dict[str, Any]:
         """Get timeseries data for a specific run, optionally filtered by RunPeriod."""
         params = {}

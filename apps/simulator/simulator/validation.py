@@ -541,8 +541,26 @@ TEMPERATURE_BINS_REQUIREMENTS = [
     ),
 ]
 
+# Define required output variables for EoL Calculator ventilation data export
+VENTILATION_LOAD_REQUIREMENTS = [
+    OutputVariableRequirement(
+        variable_name="Zone Mechanical Ventilation Heating Load",
+        description="Ventilation heating load required for EoL Calculator export",
+        feature="calculator_export",
+        error_code="MISSING_VENT_HEATING",
+        example="Output:Variable,*,Zone Mechanical Ventilation Heating Load,Hourly;",
+    ),
+    OutputVariableRequirement(
+        variable_name="Zone Mechanical Ventilation Cooling Load",
+        description="Ventilation cooling load required for EoL Calculator export",
+        feature="calculator_export",
+        error_code="MISSING_VENT_COOLING",
+        example="Output:Variable,*,Zone Mechanical Ventilation Cooling Load,Hourly;",
+    ),
+]
+
 # All required variables across all features
-ALL_REQUIREMENTS = TEMPERATURE_BINS_REQUIREMENTS.copy()
+ALL_REQUIREMENTS = TEMPERATURE_BINS_REQUIREMENTS + VENTILATION_LOAD_REQUIREMENTS
 
 # Required Output:SQLite configuration
 OUTPUT_SQLITE_REQUIREMENT = OutputSQLiteRequirement(

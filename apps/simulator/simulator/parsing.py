@@ -1,6 +1,5 @@
 """Parse EnergyPlus simulation results."""
 
-import math
 import sqlite3
 from calendar import month_name
 from collections.abc import Callable
@@ -442,13 +441,17 @@ def calculate_monthly_eflh(
 
 def calculate_temperature_bins(
     conn: sqlite3.Connection, run_period_name: str, zone_name: str | None = None
-) -> dict[str, dict[str, dict[str, float]]]:
+) -> dict[str, dict[str, dict[str, float]] | dict[str, float]]:
     """
     Calculate heating and cooling energy binned by outdoor air temperature.
 
     Creates two sets of bins:
-    - Fahrenheit: 9°F increments from 32°F (32-41, 41-50, 50-59, ...)
-    - Celsius: 5°C increments from 0°C (0-5, 5-10, 10-15, ...)
+    - Fahrenheit: 5°F increments from -15°F to 115°F for EoL Calculator compatibility
+      Format: "[-15,-10)", "[-10,-5)", ... "[110,115)"
+    - Celsius: 5°C increments from -30°C to 50°C
+      Format: "[-30,-25)", "[-25,-20)", ... "[45,50)"
+
+    Also extracts ventilation load components when available from EnergyPlus outputs.
 
     Args:
         conn: SQLite database connection
@@ -458,8 +461,10 @@ def calculate_temperature_bins(
     Returns:
         Dictionary with temperature bins:
         {
-            "fahrenheit": {"32_to_41F": {"heating_kwh": X, "cooling_kwh": Y}, ...},
-            "celsius": {"0_to_5C": {"heating_kwh": X, "cooling_kwh": Y}, ...}
+            "fahrenheit": {"[-15,-10)": {"heating_kwh": X, "cooling_kwh": Y}, ...},
+            "celsius": {"[-30,-25)": {"heating_kwh": X, "cooling_kwh": Y}, ...},
+            "ventilation_heating": {"[-15,-10)": X, ...},  # Normalized percentages
+            "ventilation_cooling": {"[-15,-10)": X, ...}   # Normalized percentages
         }
     """
     try:
@@ -473,7 +478,12 @@ def calculate_temperature_bins(
         env_df = pd.read_sql_query(env_query, conn, params=(run_period_name,))
         if env_df.empty:
             logger.warning("run_period_not_found", name=run_period_name)
-            return {"fahrenheit": {}, "celsius": {}}
+            return {
+                "fahrenheit": {},
+                "celsius": {},
+                "ventilation_heating": {},
+                "ventilation_cooling": {},
+            }
 
         env_period_idx = int(env_df["EnvironmentPeriodIndex"].iloc[0])
 
@@ -489,7 +499,12 @@ def calculate_temperature_bins(
 
         if temp_var_df.empty:
             logger.warning("outdoor_temperature_variable_not_found")
-            return {"fahrenheit": {}, "celsius": {}}
+            return {
+                "fahrenheit": {},
+                "celsius": {},
+                "ventilation_heating": {},
+                "ventilation_cooling": {},
+            }
 
         temp_var_idx = int(temp_var_df["ReportDataDictionaryIndex"].iloc[0])
 
@@ -537,7 +552,12 @@ def calculate_temperature_bins(
 
         if not heating_idx_list and not cooling_idx_list:
             logger.warning("no_heating_cooling_variables", zone=zone_name)
-            return {"fahrenheit": {}, "celsius": {}}
+            return {
+                "fahrenheit": {},
+                "celsius": {},
+                "ventilation_heating": {},
+                "ventilation_cooling": {},
+            }
 
         # Query timeseries data: outdoor temp (parameterized)
         timeseries_query = """
@@ -558,7 +578,12 @@ def calculate_temperature_bins(
 
         if timeseries_df.empty:
             logger.warning("no_timeseries_data")
-            return {"fahrenheit": {}, "celsius": {}}
+            return {
+                "fahrenheit": {},
+                "celsius": {},
+                "ventilation_heating": {},
+                "ventilation_cooling": {},
+            }
 
         # Batch query heating loads (fixes N+1 query issue)
         if heating_idx_list:
@@ -604,66 +629,153 @@ def calculate_temperature_bins(
         timeseries_df["HeatingEnergy_kWh"] = timeseries_df["HeatingLoad"] / 1000.0
         timeseries_df["CoolingEnergy_kWh"] = timeseries_df["CoolingLoad"] / 1000.0
 
-        # Create Fahrenheit bins (9°F from 32°F)
+        # Create Fahrenheit bins (5°F from -15°F to 115°F for EoL Calculator)
         temp_f = timeseries_df["OutdoorTemp"] * 9 / 5 + 32  # Convert C to F
-        min_temp_f = temp_f.min()
-        max_temp_f = temp_f.max()
 
-        # Determine bin range: start from 32°F, go up in 9°F increments
-        bin_start_f = math.floor((min_temp_f - 32) / 9) * 9 + 32
-        bin_end_f = math.ceil((max_temp_f - 32) / 9) * 9 + 32
-
+        # Fixed bin range: -15°F to 115°F in 5°F increments (26 bins total)
         fahrenheit_bins: dict[str, dict[str, float]] = {}
 
-        for bin_lower in range(int(bin_start_f), int(bin_end_f), 9):
-            bin_upper = bin_lower + 9
-            bin_key = f"{bin_lower}_to_{bin_upper}F"
+        for bin_lower in range(-15, 115, 5):
+            bin_upper = bin_lower + 5
+            # Format: "[lower, upper)" matching EoL Calculator column format (note space after comma)
+            bin_key = f"[{bin_lower}, {bin_upper})"
 
             mask = (temp_f >= bin_lower) & (temp_f < bin_upper)
             heating_kwh = timeseries_df.loc[mask, "HeatingEnergy_kWh"].sum()
             cooling_kwh = timeseries_df.loc[mask, "CoolingEnergy_kWh"].sum()
 
             fahrenheit_bins[bin_key] = {
-                "heating_kwh": round(heating_kwh, 2),
-                "cooling_kwh": round(cooling_kwh, 2),
+                "heating_kwh": round(float(heating_kwh), 4),
+                "cooling_kwh": round(float(cooling_kwh), 4),
             }
 
-        # Create Celsius bins (5°C from 0°C)
+        # Create Celsius bins (5°C from -30°C to 50°C)
         temp_c = timeseries_df["OutdoorTemp"]  # Already in C
-        min_temp_c = temp_c.min()
-        max_temp_c = temp_c.max()
 
-        # Determine bin range: start from 0°C, go up in 5°C increments
-        bin_start_c = math.floor(min_temp_c / 5) * 5
-        bin_end_c = math.ceil(max_temp_c / 5) * 5
-
+        # Fixed bin range: -30°C to 50°C in 5°C increments (16 bins total)
         celsius_bins: dict[str, dict[str, float]] = {}
 
-        for bin_lower in range(int(bin_start_c), int(bin_end_c), 5):
+        for bin_lower in range(-30, 50, 5):
             bin_upper = bin_lower + 5
-            bin_key = f"{bin_lower}_to_{bin_upper}C"
+            # Format: "[lower,upper)" matching interval notation
+            bin_key = f"[{bin_lower},{bin_upper})"
 
             mask = (temp_c >= bin_lower) & (temp_c < bin_upper)
             heating_kwh = timeseries_df.loc[mask, "HeatingEnergy_kWh"].sum()
             cooling_kwh = timeseries_df.loc[mask, "CoolingEnergy_kWh"].sum()
 
             celsius_bins[bin_key] = {
-                "heating_kwh": round(heating_kwh, 2),
-                "cooling_kwh": round(cooling_kwh, 2),
+                "heating_kwh": round(float(heating_kwh), 4),
+                "cooling_kwh": round(float(cooling_kwh), 4),
             }
+
+        # Query ventilation load variables (if available in EnergyPlus output)
+        vent_heating_bins: dict[str, float] = {}
+        vent_cooling_bins: dict[str, float] = {}
+
+        vent_heat_query = """
+        SELECT ReportDataDictionaryIndex
+        FROM ReportDataDictionary
+        WHERE ReportingFrequency = 'Hourly'
+            AND Name LIKE '%Mechanical Ventilation%Heating%'
+        """
+        vent_cool_query = """
+        SELECT ReportDataDictionaryIndex
+        FROM ReportDataDictionary
+        WHERE ReportingFrequency = 'Hourly'
+            AND Name LIKE '%Mechanical Ventilation%Cooling%'
+        """
+
+        vent_heat_vars = pd.read_sql_query(vent_heat_query, conn)
+        vent_cool_vars = pd.read_sql_query(vent_cool_query, conn)
+
+        # Process ventilation heating loads if available
+        if not vent_heat_vars.empty:
+            vent_heat_idx_list = vent_heat_vars["ReportDataDictionaryIndex"].tolist()
+            vent_heat_placeholders = ",".join("?" * len(vent_heat_idx_list))
+            vent_heat_batch_query = f"""
+            SELECT rd.TimeIndex, SUM(rd.Value) as VentHeatLoad
+            FROM ReportData rd
+            WHERE rd.ReportDataDictionaryIndex IN ({vent_heat_placeholders})
+            GROUP BY rd.TimeIndex
+            """  # noqa: S608
+            vent_heat_data = pd.read_sql_query(
+                vent_heat_batch_query, conn, params=vent_heat_idx_list
+            )
+            if not vent_heat_data.empty:
+                timeseries_df = timeseries_df.merge(vent_heat_data, on="TimeIndex", how="left")
+                timeseries_df["VentHeatLoad"] = timeseries_df["VentHeatLoad"].fillna(0)
+                timeseries_df["VentHeatEnergy_kWh"] = timeseries_df["VentHeatLoad"] / 1000.0
+
+                # Calculate ventilation heating bins (normalized)
+                total_vent_heat = timeseries_df["VentHeatEnergy_kWh"].sum()
+                for bin_lower in range(-15, 115, 5):
+                    bin_upper = bin_lower + 5
+                    bin_key = f"[{bin_lower}, {bin_upper})"
+                    mask = (temp_f >= bin_lower) & (temp_f < bin_upper)
+                    bin_energy = timeseries_df.loc[mask, "VentHeatEnergy_kWh"].sum()
+                    # Store normalized percentage
+                    vent_heating_bins[bin_key] = (
+                        round(float(bin_energy / total_vent_heat), 6)
+                        if total_vent_heat > 0
+                        else 0.0
+                    )
+
+        # Process ventilation cooling loads if available
+        if not vent_cool_vars.empty:
+            vent_cool_idx_list = vent_cool_vars["ReportDataDictionaryIndex"].tolist()
+            vent_cool_placeholders = ",".join("?" * len(vent_cool_idx_list))
+            vent_cool_batch_query = f"""
+            SELECT rd.TimeIndex, SUM(rd.Value) as VentCoolLoad
+            FROM ReportData rd
+            WHERE rd.ReportDataDictionaryIndex IN ({vent_cool_placeholders})
+            GROUP BY rd.TimeIndex
+            """  # noqa: S608
+            vent_cool_data = pd.read_sql_query(
+                vent_cool_batch_query, conn, params=vent_cool_idx_list
+            )
+            if not vent_cool_data.empty:
+                timeseries_df = timeseries_df.merge(vent_cool_data, on="TimeIndex", how="left")
+                timeseries_df["VentCoolLoad"] = timeseries_df["VentCoolLoad"].fillna(0)
+                timeseries_df["VentCoolEnergy_kWh"] = timeseries_df["VentCoolLoad"] / 1000.0
+
+                # Calculate ventilation cooling bins (normalized)
+                total_vent_cool = timeseries_df["VentCoolEnergy_kWh"].sum()
+                for bin_lower in range(-15, 115, 5):
+                    bin_upper = bin_lower + 5
+                    bin_key = f"[{bin_lower}, {bin_upper})"
+                    mask = (temp_f >= bin_lower) & (temp_f < bin_upper)
+                    bin_energy = timeseries_df.loc[mask, "VentCoolEnergy_kWh"].sum()
+                    # Store normalized percentage
+                    vent_cooling_bins[bin_key] = (
+                        round(float(bin_energy / total_vent_cool), 6)
+                        if total_vent_cool > 0
+                        else 0.0
+                    )
 
         logger.info(
             "temperature_bins_calculated",
             zone=zone_name or "whole_building",
             fahrenheit_bins_count=len(fahrenheit_bins),
             celsius_bins_count=len(celsius_bins),
+            has_ventilation_data=bool(vent_heating_bins or vent_cooling_bins),
         )
 
-        return {"fahrenheit": fahrenheit_bins, "celsius": celsius_bins}
+        return {
+            "fahrenheit": fahrenheit_bins,
+            "celsius": celsius_bins,
+            "ventilation_heating": vent_heating_bins,
+            "ventilation_cooling": vent_cooling_bins,
+        }
 
     except Exception as e:
         logger.error("temperature_binning_failed", error=str(e), exc_info=True)
-        return {"fahrenheit": {}, "celsius": {}}
+        return {
+            "fahrenheit": {},
+            "celsius": {},
+            "ventilation_heating": {},
+            "ventilation_cooling": {},
+        }
 
 
 def extract_overall_metrics(conn: sqlite3.Connection) -> dict[str, dict[str, Any]]:
