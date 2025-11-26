@@ -261,6 +261,7 @@ class TestCalculateTemperatureBins:
 
             # Check that bins have the right structure
             for _bin_key, values in result["celsius"].items():
+                assert isinstance(values, dict)
                 assert "heating_kwh" in values
                 assert "cooling_kwh" in values
                 assert isinstance(values["heating_kwh"], float)
