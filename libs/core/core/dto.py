@@ -54,6 +54,19 @@ class SimulationParams(BaseModel):
         ge=0, lt=360, default=0.0, description="Building orientation in degrees"
     )
 
+    # Design day selections (optional - defaults used if not specified)
+    # These control HVAC sizing calculations from the DDY file
+    heating_design_days: list[str] | None = Field(
+        default=None,
+        description="Heating design day conditions to use for sizing (e.g., ['Ann Htg 99% Condns DB']). "
+        "If not specified, defaults to 99% annual heating conditions.",
+    )
+    cooling_design_days: list[str] | None = Field(
+        default=None,
+        description="Cooling design day conditions to use for sizing (e.g., ['Ann Clg 1% Condns DB=>MWB']). "
+        "If not specified, defaults to 1% annual cooling conditions.",
+    )
+
 
 class RunCreate(BaseModel):
     """Request to create a new simulation run."""
@@ -218,4 +231,69 @@ class CalculatorExport(BaseModel):
     )
     export_notes: list[str] = Field(
         default_factory=list, description="Notes or warnings about the export data"
+    )
+
+
+# Design Day DTOs
+# These models format DDY file data for API responses
+
+
+class DesignDayInfo(BaseModel):
+    """Parsed design day information from a DDY file.
+
+    Represents a single SizingPeriod:DesignDay from EnergyPlus format.
+    """
+
+    name: str = Field(
+        description="Full design day name (e.g., 'Boston-Logan Intl AP Ann Htg 99% Condns DB')"
+    )
+    location: str = Field(description="Location extracted from the name")
+    condition_type: str = Field(description="Design condition type (e.g., 'Ann Htg 99% Condns DB')")
+    day_type: str = Field(description="Type category: 'heating', 'cooling', or 'other'")
+    month: int = Field(ge=1, le=12, description="Month of design day (1-12)")
+    day_of_month: int = Field(ge=1, le=31, description="Day of month")
+    max_dry_bulb_c: float = Field(description="Maximum dry-bulb temperature in Celsius")
+    humidity_condition: str = Field(
+        description="Humidity condition type (e.g., 'Wetbulb', 'Dewpoint')"
+    )
+    wind_speed_m_s: float = Field(ge=0, description="Wind speed in m/s")
+    wind_direction_deg: int = Field(
+        ge=0, lt=360, description="Wind direction in degrees (N=0, S=180)"
+    )
+    short_name: str = Field(description="Shortened display name (same as condition_type)")
+
+
+class DesignDayDefaults(BaseModel):
+    """Default design day selections for HVAC sizing.
+
+    These are the recommended design conditions for most applications.
+    """
+
+    heating: list[str] = Field(
+        default=["Ann Htg 99% Condns DB"],
+        description="Default heating design day condition types",
+    )
+    cooling: list[str] = Field(
+        default=["Ann Clg 1% Condns DB=>MWB"],
+        description="Default cooling design day condition types",
+    )
+
+
+class DesignDaysResponse(BaseModel):
+    """Response containing available design days for a weather file.
+
+    Parsed from the corresponding DDY file, grouped by heating/cooling.
+    """
+
+    heating: list[DesignDayInfo] = Field(
+        default_factory=list,
+        description="Available heating design days",
+    )
+    cooling: list[DesignDayInfo] = Field(
+        default_factory=list,
+        description="Available cooling design days",
+    )
+    defaults: DesignDayDefaults = Field(
+        default_factory=DesignDayDefaults,
+        description="Recommended default selections",
     )

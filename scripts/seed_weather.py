@@ -158,16 +158,29 @@ WEATHER_LOCATIONS = [
 ]
 
 
-def download_epw(url: str, timeout: int = 60) -> Path | None:
+class WeatherDownloadResult:
+    """Result of downloading weather files from ZIP archive."""
+
+    def __init__(self, epw_path: Path, ddy_path: Path | None, tmp_dir: Path):
+        self.epw_path = epw_path
+        self.ddy_path = ddy_path
+        self.tmp_dir = tmp_dir
+
+    def cleanup(self) -> None:
+        """Remove temporary directory and all extracted files."""
+        shutil.rmtree(self.tmp_dir, ignore_errors=True)
+
+
+def download_weather_files(url: str, timeout: int = 60) -> WeatherDownloadResult | None:
     """
-    Download and extract EPW file from zip archive.
+    Download and extract EPW and DDY files from zip archive.
 
     Args:
         url: URL to zip file containing EPW and other formats
         timeout: Download timeout in seconds
 
     Returns:
-        Path to extracted EPW file, or None if failed
+        WeatherDownloadResult with paths to extracted files, or None if failed
     """
     try:
         logger.info("downloading_weather_zip", url=url)
@@ -183,73 +196,105 @@ def download_epw(url: str, timeout: int = 60) -> Path | None:
 
             logger.info("zip_downloaded", url=url, size_bytes=tmp_zip_path.stat().st_size)
 
-            # Extract EPW file from zip
+            # Extract EPW and DDY files from zip
             with zipfile.ZipFile(tmp_zip_path, "r") as zip_ref:
                 # Find the .epw file in the archive
                 epw_files = [name for name in zip_ref.namelist() if name.lower().endswith(".epw")]
+                ddy_files = [name for name in zip_ref.namelist() if name.lower().endswith(".ddy")]
 
                 if not epw_files:
                     logger.error("no_epw_in_zip", url=url, files=zip_ref.namelist())
                     tmp_zip_path.unlink()
                     return None
 
-                # Extract the first EPW file found
-                epw_filename = epw_files[0]
-                logger.info("extracting_epw", filename=epw_filename)
-
                 # Extract to temporary directory
                 tmp_dir = Path(tempfile.mkdtemp())
+
+                # Extract EPW file
+                epw_filename = epw_files[0]
+                logger.info("extracting_epw", filename=epw_filename)
                 zip_ref.extract(epw_filename, tmp_dir)
                 epw_path = tmp_dir / epw_filename
+
+                # Extract DDY file if available
+                ddy_path: Path | None = None
+                if ddy_files:
+                    ddy_filename = ddy_files[0]
+                    logger.info("extracting_ddy", filename=ddy_filename)
+                    zip_ref.extract(ddy_filename, tmp_dir)
+                    ddy_path = tmp_dir / ddy_filename
+                else:
+                    logger.warning("no_ddy_in_zip", url=url)
 
             # Clean up zip file
             tmp_zip_path.unlink()
 
-            logger.info("epw_extracted", path=str(epw_path), size_bytes=epw_path.stat().st_size)
-            return epw_path
+            logger.info(
+                "weather_files_extracted",
+                epw_path=str(epw_path),
+                ddy_path=str(ddy_path) if ddy_path else None,
+            )
+            return WeatherDownloadResult(epw_path=epw_path, ddy_path=ddy_path, tmp_dir=tmp_dir)
 
     except zipfile.BadZipFile as e:
         logger.error("invalid_zip", url=url, error=str(e))
         return None
     except Exception as e:
-        logger.error("epw_download_failed", url=url, error=str(e))
+        logger.error("weather_download_failed", url=url, error=str(e))
         return None
 
 
 def seed_weather_file(session: Session, url: str) -> WeatherFile | None:
     """
-    Download and seed a weather file.
+    Download and seed a weather file (EPW and DDY).
 
     Args:
         session: Database session
-        url: URL to EPW file
+        url: URL to weather ZIP file
 
     Returns:
         Created WeatherFile record, or None if failed
     """
     try:
-        # Download file
-        tmp_path = download_epw(url)
-        if not tmp_path:
+        # Download files
+        download_result = download_weather_files(url)
+        if not download_result:
             return None
 
         # Parse metadata
-        metadata = parse_epw_metadata(tmp_path)
+        metadata = parse_epw_metadata(download_result.epw_path)
 
         # Compute SHA256
-        sha256 = hashlib.sha256(tmp_path.read_bytes()).hexdigest()
+        sha256 = hashlib.sha256(download_result.epw_path.read_bytes()).hexdigest()
 
         # Check if already exists
         existing = session.exec(select(WeatherFile).where(WeatherFile.sha256 == sha256)).first()
         if existing:
             logger.info("weather_file_exists", location=existing.location_name)
-            # Clean up temp directory
-            shutil.rmtree(tmp_path.parent, ignore_errors=True)
+
+            # Check if DDY file is missing on disk and copy if available
+            if download_result.ddy_path:
+                from core.config import get_settings
+
+                settings = get_settings()
+                epw_path = settings.artifacts_base_path / existing.file_path
+                ddy_target = epw_path.with_suffix(".ddy")
+
+                if not ddy_target.exists():
+                    shutil.copy2(download_result.ddy_path, ddy_target)
+                    logger.info(
+                        "ddy_file_added_to_existing",
+                        weather_id=str(existing.id),
+                        ddy_path=str(ddy_target),
+                    )
+
+            download_result.cleanup()
             return existing
 
-        # Store file
+        # Store files (EPW and optionally DDY)
         stored_path, relative_path = store_seeded_weather_file(
-            tmp_path,
+            epw_path=download_result.epw_path,
+            ddy_path=download_result.ddy_path,
             country=metadata["country"],
             city=metadata["city"],
             wmo_station=metadata.get("wmo_station"),
@@ -278,7 +323,7 @@ def seed_weather_file(session: Session, url: str) -> WeatherFile | None:
         session.refresh(weather)
 
         # Clean up temp directory
-        shutil.rmtree(tmp_path.parent, ignore_errors=True)
+        download_result.cleanup()
 
         logger.info(
             "weather_file_seeded", weather_id=str(weather.id), location=weather.location_name

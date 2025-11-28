@@ -233,6 +233,24 @@ class APIClient:
         response.raise_for_status()
         return response.content
 
+    def get_design_days(self, weather_id: str) -> dict[str, Any]:
+        """
+        Get available design days for a weather file.
+
+        Returns design days grouped by type (heating/cooling) with defaults.
+
+        Response format:
+        {
+            "heating": [{"name": "...", "condition_type": "Ann Htg 99% Condns DB", ...}, ...],
+            "cooling": [{"name": "...", "condition_type": "Ann Clg 1% Condns DB=>MWB", ...}, ...],
+            "defaults": {"heating": [...], "cooling": [...]}
+        }
+        """
+        response = self.session.get(f"{self.base_url}/weather/{weather_id}/design-days")
+        response.raise_for_status()
+        result: dict[str, Any] = response.json()
+        return result
+
 
 def get_client() -> APIClient:
     """Return an API client configured with the current Streamlit session token."""

@@ -14,10 +14,12 @@ from sqlmodel.sql.expression import SelectOfScalar
 from core.auth import InvalidTokenError, UserClaims, verify_token
 from core.config import Settings, get_settings
 from core.db import get_session
+from core.dto import DesignDayDefaults, DesignDayInfo, DesignDaysResponse
 from core.logging import get_logger
 from core.models import WeatherFile, WeatherFileAccess
+from weather.ddy_parser import DDYParseError, get_design_days_by_type
 from weather.parser import EPWParseError, parse_epw_metadata, validate_epw_file
-from weather.storage import compute_sha256, store_custom_weather_file
+from weather.storage import compute_sha256, get_ddy_path_for_epw, store_custom_weather_file
 
 router = APIRouter()
 logger = get_logger(__name__)
@@ -332,3 +334,66 @@ async def download_weather_file(
         filename=f"{weather.city}_{weather.wmo_station}.epw",
         media_type="text/plain",
     )
+
+
+@router.get("/{weather_id}/design-days", response_model=DesignDaysResponse)
+async def get_design_days(
+    weather_id: UUID4, db: DBSession, user: CurrentUser
+) -> DesignDaysResponse:
+    """
+    Get available design days for a weather file.
+
+    Returns design days grouped by type (heating/cooling) parsed from the
+    corresponding DDY file. If no DDY file exists, returns empty lists.
+    """
+    settings = get_settings()
+    weather = db.get(WeatherFile, weather_id)
+    if not weather:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Weather file not found")
+
+    _ensure_weather_access(db, weather, user, settings)
+
+    epw_path = settings.artifacts_base_path / weather.file_path
+    if not epw_path.exists():
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail="Weather file not found on disk",
+        )
+
+    # Get corresponding DDY file
+    ddy_path = get_ddy_path_for_epw(epw_path)
+
+    if not ddy_path:
+        logger.warning("no_ddy_file", weather_id=str(weather_id), epw_path=str(epw_path))
+        return DesignDaysResponse(
+            heating=[],
+            cooling=[],
+            defaults=DesignDayDefaults(heating=[], cooling=[]),
+        )
+
+    try:
+        design_days = get_design_days_by_type(ddy_path)
+
+        # Convert dicts to Pydantic models
+        heating_info = [DesignDayInfo(**dd) for dd in design_days["heating"]]
+        cooling_info = [DesignDayInfo(**dd) for dd in design_days["cooling"]]
+
+        logger.info(
+            "design_days_retrieved",
+            weather_id=str(weather_id),
+            heating_count=len(heating_info),
+            cooling_count=len(cooling_info),
+        )
+
+        return DesignDaysResponse(
+            heating=heating_info,
+            cooling=cooling_info,
+            defaults=DesignDayDefaults(),
+        )
+
+    except DDYParseError as e:
+        logger.error("ddy_parse_failed", weather_id=str(weather_id), error=str(e))
+        raise HTTPException(
+            status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
+            detail=f"Failed to parse design day file: {e}",
+        ) from e

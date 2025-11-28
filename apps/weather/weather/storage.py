@@ -36,25 +36,29 @@ def compute_sha256(file_path: Path) -> str:
 
 
 def store_seeded_weather_file(
-    source_path: Path,
+    epw_path: Path,
     country: str,
     city: str,
     wmo_station: str | None = None,
+    ddy_path: Path | None = None,
 ) -> tuple[Path, Path]:
     """
-    Store a seeded weather file in organized directory structure.
+    Store seeded weather files (EPW and optionally DDY) in organized directory structure.
 
-    Storage path: artifacts/weather/{country}/{city}/{wmo_station}.epw
+    Storage paths:
+        - artifacts/weather/{country}/{city}/{wmo_station}.epw
+        - artifacts/weather/{country}/{city}/{wmo_station}.ddy (if provided)
 
     Args:
-        source_path: Source EPW file path
+        epw_path: Source EPW file path
         country: Country name (used for directory)
         city: City name (used for directory)
         wmo_station: WMO station ID (used for filename)
+        ddy_path: Optional source DDY file path
 
     Returns:
-        Path to stored file
-        Path to relative file within artifacts
+        Path to stored EPW file
+        Path to EPW file relative to artifacts base
 
     Raises:
         StorageError: If storage operation fails
@@ -69,26 +73,37 @@ def store_seeded_weather_file(
         target_dir = base_path / country_safe / city_safe
         target_dir.mkdir(parents=True, exist_ok=True)
 
-        # Generate filename
-        filename = f"{wmo_station}.epw" if wmo_station else f"{city_safe}.epw"
+        # Generate base filename
+        base_filename = wmo_station if wmo_station else city_safe
 
-        target_path = target_dir / filename
-
-        # Copy file
-        shutil.copy2(source_path, target_path)
+        # Store EPW file
+        epw_target_path = target_dir / f"{base_filename}.epw"
+        shutil.copy2(epw_path, epw_target_path)
 
         logger.info(
             "weather_file_stored",
-            source=str(source_path),
-            target=str(target_path),
+            source=str(epw_path),
+            target=str(epw_target_path),
             country=country,
             city=city,
         )
 
-        return target_path, target_path.relative_to(get_settings().artifacts_base_path.resolve())
+        # Store DDY file if provided
+        if ddy_path and ddy_path.exists():
+            ddy_target_path = target_dir / f"{base_filename}.ddy"
+            shutil.copy2(ddy_path, ddy_target_path)
+            logger.info(
+                "ddy_file_stored",
+                source=str(ddy_path),
+                target=str(ddy_target_path),
+            )
+
+        return epw_target_path, epw_target_path.relative_to(
+            get_settings().artifacts_base_path.resolve()
+        )
 
     except OSError as e:
-        logger.error("weather_file_storage_failed", error=str(e), source=str(source_path))
+        logger.error("weather_file_storage_failed", error=str(e), source=str(epw_path))
         raise StorageError(f"Failed to store weather file: {e}") from e
 
 
@@ -177,6 +192,24 @@ def sanitize_path_component(name: str) -> str:
     return safe
 
 
+def get_ddy_path_for_epw(epw_path: Path) -> Path | None:
+    """
+    Get the DDY file path corresponding to an EPW file.
+
+    DDY files are stored alongside EPW files with the same base name.
+
+    Args:
+        epw_path: Path to the EPW file
+
+    Returns:
+        Path to the DDY file if it exists, None otherwise
+    """
+    ddy_path = epw_path.with_suffix(".ddy")
+    if ddy_path.exists():
+        return ddy_path
+    return None
+
+
 def get_storage_stats() -> dict[str, Any]:
     """
     Get statistics about weather file storage.
@@ -186,11 +219,14 @@ def get_storage_stats() -> dict[str, Any]:
     """
     base_path = get_weather_storage_path()
 
-    total_files = sum(1 for _ in base_path.rglob("*.epw"))
+    total_epw_files = sum(1 for _ in base_path.rglob("*.epw"))
+    total_ddy_files = sum(1 for _ in base_path.rglob("*.ddy"))
     total_size = sum(f.stat().st_size for f in base_path.rglob("*.epw"))
+    total_size += sum(f.stat().st_size for f in base_path.rglob("*.ddy"))
 
     return {
-        "total_files": total_files,
+        "total_epw_files": total_epw_files,
+        "total_ddy_files": total_ddy_files,
         "total_size_bytes": total_size,
         "total_size_mb": round(total_size / (1024 * 1024), 2),
         "storage_path": str(base_path),

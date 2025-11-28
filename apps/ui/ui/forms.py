@@ -72,6 +72,74 @@ def render_simulation_parameters(client: APIClient) -> dict[str, Any] | None:
                     "💡 Use the 'Weather Files' page in the sidebar to browse and select weather files."
                 )
 
+    # Design Day Selection
+    st.markdown("### Design Days")
+    st.markdown("Select design conditions for HVAC sizing calculations.")
+
+    # Fetch design days for selected weather file
+    heating_design_days: list[str] = []
+    cooling_design_days: list[str] = []
+
+    if selected_weather:
+        try:
+            design_days_data = client.get_design_days(selected_weather)
+            heating_options = design_days_data.get("heating", [])
+            cooling_options = design_days_data.get("cooling", [])
+            defaults = design_days_data.get("defaults", {})
+
+            if heating_options or cooling_options:
+                col_dd1, col_dd2 = st.columns(2)
+
+                with col_dd1:
+                    # Build heating options
+                    heating_choices = [dd["condition_type"] for dd in heating_options]
+                    default_heating = defaults.get("heating", [])
+                    # Filter defaults to only include available options
+                    default_heating_indices = [
+                        i for i, c in enumerate(heating_choices) if c in default_heating
+                    ]
+
+                    if heating_choices:
+                        selected_heating = st.multiselect(
+                            "Heating Design Days",
+                            options=heating_choices,
+                            default=[heating_choices[i] for i in default_heating_indices]
+                            if default_heating_indices
+                            else [heating_choices[0]]
+                            if heating_choices
+                            else [],
+                            help="Select one or more heating design conditions (default: 99% DB)",
+                        )
+                        heating_design_days = selected_heating
+
+                with col_dd2:
+                    # Build cooling options
+                    cooling_choices = [dd["condition_type"] for dd in cooling_options]
+                    default_cooling = defaults.get("cooling", [])
+                    # Filter defaults to only include available options
+                    default_cooling_indices = [
+                        i for i, c in enumerate(cooling_choices) if c in default_cooling
+                    ]
+
+                    if cooling_choices:
+                        selected_cooling = st.multiselect(
+                            "Cooling Design Days",
+                            options=cooling_choices,
+                            default=[cooling_choices[i] for i in default_cooling_indices]
+                            if default_cooling_indices
+                            else [cooling_choices[0]]
+                            if cooling_choices
+                            else [],
+                            help="Select one or more cooling design conditions (default: 1% DB)",
+                        )
+                        cooling_design_days = selected_cooling
+            else:
+                st.info("No design day data available for this weather file.")
+
+        except Exception as e:
+            st.warning(f"Could not load design days: {e}")
+            st.info("Using default design days (99% heating, 1% cooling).")
+
     st.divider()
 
     st.subheader("Building Envelope")
@@ -200,7 +268,7 @@ def render_simulation_parameters(client: APIClient) -> dict[str, Any] | None:
     if selected_weather is None:
         return None
 
-    params = {
+    params: dict[str, Any] = {
         "roof_u_value_w_per_m2_k": roof_u_value_w_per_m2_k,
         "wall_u_value_w_per_m2_k": wall_u_value_w_per_m2_k,
         "lighting_power_density_w_per_m2": lighting_power_density_w_per_m2,
@@ -213,5 +281,11 @@ def render_simulation_parameters(client: APIClient) -> dict[str, Any] | None:
         "cooling_setback_delta_c": cooling_setback_delta_c,
         "weather_file_id": selected_weather,
     }
+
+    # Add design day selections if any were made
+    if heating_design_days:
+        params["heating_design_days"] = heating_design_days
+    if cooling_design_days:
+        params["cooling_design_days"] = cooling_design_days
 
     return params

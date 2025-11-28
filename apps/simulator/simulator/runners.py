@@ -2,6 +2,7 @@
 
 import subprocess
 from collections.abc import Callable
+from dataclasses import dataclass
 from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any, TypedDict
@@ -14,6 +15,7 @@ from core.db import create_session_factory
 from core.exceptions import CancellationError, SimulationError
 from core.logging import get_logger
 from core.models import WeatherFile
+from simulator.ddy_injector import DDYInjectionError, get_default_design_days, inject_design_days
 from simulator.parsing import parse_results
 from simulator.templating import render_idf
 
@@ -29,6 +31,14 @@ class ProgressData(TypedDict):
     last_reported_day_key: tuple[int, int] | None
 
 
+@dataclass
+class WeatherFilePaths:
+    """Resolved paths for weather files (EPW and optionally DDY)."""
+
+    epw_path: Path
+    ddy_path: Path | None = None
+
+
 def resolve_weather_file(weather_file_id: str) -> Path:
     """
     Resolve weather file ID to file path.
@@ -38,6 +48,23 @@ def resolve_weather_file(weather_file_id: str) -> Path:
 
     Returns:
         Path to EPW file
+
+    Raises:
+        SimulationError: If weather file not found
+    """
+    paths = resolve_weather_files(weather_file_id)
+    return paths.epw_path
+
+
+def resolve_weather_files(weather_file_id: str) -> WeatherFilePaths:
+    """
+    Resolve weather file ID to file paths (EPW and DDY).
+
+    Args:
+        weather_file_id: UUID or WMO station code
+
+    Returns:
+        WeatherFilePaths with paths to EPW and optionally DDY file
 
     Raises:
         SimulationError: If weather file not found
@@ -56,19 +83,29 @@ def resolve_weather_file(weather_file_id: str) -> Path:
         if not weather:
             raise SimulationError(f"Weather file not found: {weather_file_id}")
 
-        file_path = get_settings().artifacts_base_path / weather.file_path
-        if not file_path.exists():
-            raise SimulationError(f"Weather file not found on disk: {file_path}")
+        epw_path = get_settings().artifacts_base_path / weather.file_path
+        if not epw_path.exists():
+            raise SimulationError(f"Weather file not found on disk: {epw_path}")
+
+        # Check for corresponding DDY file
+        ddy_path = epw_path.with_suffix(".ddy")
+        if not ddy_path.exists():
+            ddy_path = None
+            logger.warning(
+                "ddy_file_not_found",
+                weather_id=str(weather.id),
+                expected_path=str(epw_path.with_suffix(".ddy")),
+            )
 
         logger.info(
-            "weather_file_resolved",
+            "weather_files_resolved",
             weather_id=str(weather.id),
             location=weather.location_name,
-            path=str(file_path),
+            epw_path=str(epw_path),
+            ddy_path=str(ddy_path) if ddy_path else None,
         )
 
-        result: Path = file_path
-        return result
+        return WeatherFilePaths(epw_path=epw_path, ddy_path=ddy_path)
 
 
 def run_simulation(
@@ -114,7 +151,8 @@ def run_simulation(
         if cancellation_check and cancellation_check():
             raise CancellationError("Simulation cancelled during setup")
 
-        weather_path = resolve_weather_file(weather_file_id)
+        weather_paths = resolve_weather_files(weather_file_id)
+        weather_path = weather_paths.epw_path
 
         # Render IDF from template
         if progress_callback:
@@ -127,6 +165,41 @@ def run_simulation(
         idf_path = output_path / "in.idf"
         idf_path.write_text(idf_content)
         logger.info("idf_generated", path=str(idf_path))
+
+        # Inject design days from DDY file
+        if progress_callback:
+            progress_callback(5.0, "Injecting design days...")
+
+        if cancellation_check and cancellation_check():
+            raise CancellationError("Simulation cancelled during design day injection")
+
+        if weather_paths.ddy_path:
+            # Get design day selections from params, or use defaults
+            heating_design_days = params.get("heating_design_days")
+            cooling_design_days = params.get("cooling_design_days")
+
+            if heating_design_days is None or cooling_design_days is None:
+                defaults = get_default_design_days()
+                heating_design_days = heating_design_days or defaults.heating
+                cooling_design_days = cooling_design_days or defaults.cooling
+
+            try:
+                inject_design_days(
+                    idf_path=idf_path,
+                    ddy_path=weather_paths.ddy_path,
+                    heating_design_days=heating_design_days,
+                    cooling_design_days=cooling_design_days,
+                )
+                logger.info(
+                    "design_days_injected",
+                    heating=heating_design_days,
+                    cooling=cooling_design_days,
+                )
+            except DDYInjectionError as e:
+                logger.warning("design_day_injection_failed", error=str(e))
+                # Continue without design days if injection fails
+        else:
+            logger.info("skipping_design_day_injection", reason="no_ddy_file")
 
         # Validate IDF for required output variables
         if progress_callback:
