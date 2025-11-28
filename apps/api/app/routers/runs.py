@@ -267,7 +267,7 @@ async def cancel_run(
 
 # Temperature bin labels for EoL Calculator (5°F increments from -15 to 115°F)
 # Note: Format includes space after comma to match calculator: "[lower, upper)"
-CALCULATOR_BIN_LABELS = [f"[{i}, {i+5})" for i in range(-15, 115, 5)]
+CALCULATOR_BIN_LABELS = [f"[{i}, {i + 5})" for i in range(-15, 115, 5)]
 
 
 def _extract_space_type(zone_name: str) -> str:
