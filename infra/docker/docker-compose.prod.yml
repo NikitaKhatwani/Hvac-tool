@@ -1,0 +1,131 @@
+# Docker Compose for cheap EC2 demo deployment
+# All services run on a single EC2 instance
+#
+# Usage:
+#   docker compose -f infra/docker/docker-compose.prod.yml up -d
+#
+# Cost: ~$10-15/month total (vs $172/month for production setup)
+
+services:
+  # PostgreSQL Database
+  postgres:
+    image: postgres:16-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: postgres
+      POSTGRES_PASSWORD: postgres
+      POSTGRES_DB: energyplus
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U postgres"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+
+  # Redis for Celery broker/backend
+  redis:
+    image: redis:7-alpine
+    restart: unless-stopped
+    command: >
+      redis-server
+      --maxmemory 256mb
+      --maxmemory-policy allkeys-lru
+      --appendonly no
+      --save ""
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+
+  # FastAPI Backend
+  api:
+    build:
+      context: ../..
+      dockerfile: infra/docker/Dockerfile.api
+    restart: unless-stopped
+    ports:
+      - "8000:8000"
+    environment:
+      DATABASE_URL: postgresql://postgres:postgres@postgres:5432/energyplus
+      REDIS_URL: redis://redis:6379/0
+      CELERY_BROKER_URL: redis://redis:6379/0
+      CELERY_RESULT_BACKEND: redis://redis:6379/0
+      artifacts_base_path: /app/artifacts
+      AUTH_ENABLED: false
+      UI_SIMPLIFIED_MODE: true
+      LOG_LEVEL: INFO
+    volumes:
+      - artifacts:/app/artifacts
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "curl", "-f", "http://localhost:8000/healthz"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+      start_period: 10s
+
+  # Celery Worker
+  worker:
+    build:
+      context: ../..
+      dockerfile: infra/docker/Dockerfile.worker
+      args:
+        PLATFORM: Linux-Ubuntu24.04-arm64
+    restart: unless-stopped
+    environment:
+      DATABASE_URL: postgresql://postgres:postgres@postgres:5432/energyplus
+      REDIS_URL: redis://redis:6379/0
+      CELERY_BROKER_URL: redis://redis:6379/0
+      CELERY_RESULT_BACKEND: redis://redis:6379/0
+      artifacts_base_path: /app/artifacts
+      AUTH_ENABLED: false
+      UI_SIMPLIFIED_MODE: true
+      LOG_LEVEL: INFO
+    volumes:
+      - artifacts:/app/artifacts
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+
+  # Streamlit UI
+  ui:
+    build:
+      context: ../..
+      dockerfile: infra/docker/Dockerfile.ui
+    restart: unless-stopped
+    ports:
+      - "8501:8501"
+    environment:
+      API_HOST: api
+      API_PORT: 8000
+      AUTH_ENABLED: false
+      UI_SIMPLIFIED_MODE: true
+      artifacts_base_path: /app/artifacts
+    volumes:
+      - artifacts:/app/artifacts
+    depends_on:
+      - api
+
+  # Nginx reverse proxy (optional - for single port access)
+  nginx:
+    image: nginx:alpine
+    restart: unless-stopped
+    ports:
+      - "80:80"
+    volumes:
+      - ./nginx.conf:/etc/nginx/nginx.conf:ro
+    depends_on:
+      - api
+      - ui
+
+volumes:
+  postgres_data:
+  artifacts:

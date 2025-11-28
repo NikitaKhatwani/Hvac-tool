@@ -11,5 +11,37 @@
     "us-east-1d",
     "us-east-1e",
     "us-east-1f"
-  ]
+  ],
+  "vpc-provider:account=664685589714:filter.isDefault=true:region=us-east-2:returnAsymmetricSubnets=true": {
+    "vpcId": "vpc-58887433",
+    "vpcCidrBlock": "172.31.0.0/16",
+    "ownerAccountId": "664685589714",
+    "availabilityZones": [],
+    "subnetGroups": [
+      {
+        "name": "Public",
+        "type": "Public",
+        "subnets": [
+          {
+            "subnetId": "subnet-a9d733c2",
+            "cidr": "172.31.0.0/20",
+            "availabilityZone": "us-east-2a",
+            "routeTableId": "rtb-49048122"
+          },
+          {
+            "subnetId": "subnet-9382d0e9",
+            "cidr": "172.31.16.0/20",
+            "availabilityZone": "us-east-2b",
+            "routeTableId": "rtb-49048122"
+          },
+          {
+            "subnetId": "subnet-d117ad9d",
+            "cidr": "172.31.32.0/20",
+            "availabilityZone": "us-east-2c",
+            "routeTableId": "rtb-49048122"
+          }
+        ]
+      }
+    ]
+  }
 }

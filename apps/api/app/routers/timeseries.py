@@ -66,8 +66,7 @@ async def get_timeseries(
 
     # Parse timeseries data
     try:
-        # Import here to avoid circular dependency
-        from simulator.parsing import parse_timeseries_from_sql
+        from core.sql_parsing import parse_timeseries_from_sql
 
         timeseries_data = parse_timeseries_from_sql(sql_path, run_period_name=run_period_name)
 
