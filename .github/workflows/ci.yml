@@ -13,6 +13,10 @@ env:
   UV_VERSION: "0.9.7"
   PYTHON_VERSION: "3.12"
 
+permissions:
+  contents: read
+  packages: write
+
 jobs:
   lint:
     name: Lint
