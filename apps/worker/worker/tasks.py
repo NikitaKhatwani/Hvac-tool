@@ -15,6 +15,7 @@ from tenacity import retry, stop_after_attempt, wait_exponential
 
 from core.config import get_settings
 from core.db import create_session_factory
+from core.dto import SimulationParams
 from core.exceptions import CancellationError
 from core.logging import get_logger
 from core.models import Artifact, Run, ZoneResult
@@ -104,10 +105,13 @@ def simulate_energyplus(self: DBTask, run_id: str, params: dict[str, Any]) -> di
             """Check if cancellation has been requested."""
             return cancellation_flag.is_set()
 
+        # Convert dict to SimulationParams for type safety
+        simulation_params = SimulationParams(**params)
+
         # Execute simulation with progress tracking and cancellation support
         logger.info("invoking_simulator", run_id=run_id, params=params)
         result = run_simulation(
-            params,
+            simulation_params,
             str(output_dir),
             progress_callback=progress_callback,
             cancellation_check=check_cancellation,

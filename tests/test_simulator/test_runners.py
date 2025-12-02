@@ -6,25 +6,48 @@ from typing import Any
 from unittest.mock import patch
 from uuid import uuid4
 
+from core.dto import SimulationParams, SpaceTypeParams
 from simulator.runners import logger
 
 
-def run_mock_simulation(params: dict[str, Any], output_path: Path) -> dict[str, Any]:
+def run_mock_simulation(params: SimulationParams, output_path: Path) -> dict[str, Any]:
     """
     Run mock simulation for demo/testing when EnergyPlus is not available.
 
     Generates realistic-looking results based on input parameters.
+
+    Args:
+        params: SimulationParams with space_type_params.
+        output_path: Directory to write mock output files.
     """
     logger.info("running_mock_simulation")
 
-    # Extract key parameters with defaults
-    floor_area_m2 = params.get("floor_area_m2", 1000.0)
-    wall_u = params.get("wall_u_value_w_per_m2_k", 0.5)
-    roof_u = params.get("roof_u_value_w_per_m2_k", 0.3)
-    lighting_pd = params.get("lighting_power_density_w_per_m2", 10.0)
-    equipment_pd = params.get("equipment_power_density_w_per_m2", 10.0)
-    infiltration_rate = params.get("infiltration_rate_m3_per_s_per_m2", 0.0003)
-    ventilation_rate = params.get("ventilation_rate_m3_per_s_per_m2", 0.003)
+    # Extract building geometry
+    floor_area_m2 = params.floor_area_m2
+
+    # Use first space type for building-wide envelope values (consistent with IDF template approach)
+    first_space_type = next(iter(params.space_type_params.values()))
+    wall_u = first_space_type.wall_u_value_w_per_m2_k
+    roof_u = first_space_type.roof_u_value_w_per_m2_k
+
+    # Compute weighted average for internal loads (assuming equal floor area per space type)
+    num_types = len(params.space_type_params)
+    lighting_pd = (
+        sum(st.lighting_power_density_w_per_m2 for st in params.space_type_params.values())
+        / num_types
+    )
+    equipment_pd = (
+        sum(st.equipment_power_density_w_per_m2 for st in params.space_type_params.values())
+        / num_types
+    )
+    infiltration_rate = (
+        sum(st.infiltration_rate_m3_per_s_per_m2 for st in params.space_type_params.values())
+        / num_types
+    )
+    ventilation_rate = (
+        sum(st.ventilation_rate_m3_per_s_per_m2 for st in params.space_type_params.values())
+        / num_types
+    )
 
     # Calculate mock metrics (simple heuristics)
     # Lower U-values, lighting, equipment = lower EUI
@@ -201,24 +224,40 @@ INSERT INTO ReportDataDictionary VALUES (3, 0, NULL, NULL, 'Zone Timestep', 'Per
 
 def test_run_mock_simulation():
     """Test mock simulation (no EnergyPlus required)."""
-    params = {
-        "weather_file_id": str(uuid4()),
-        "roof_u_value_w_per_m2_k": 0.3,
-        "wall_u_value_w_per_m2_k": 0.5,
-        "lighting_power_density_w_per_m2": 10.0,
-        "equipment_power_density_w_per_m2": 10.0,
-        "infiltration_rate_m3_per_s_per_m2": 0.0003,
-        "ventilation_rate_m3_per_s_per_m2": 0.003,
-        "heating_setpoint_c": 21.0,
-        "heating_setback_delta_c": -5.0,
-        "cooling_setpoint_c": 24.0,
-        "cooling_setback_delta_c": 3.0,
-    }
+    params = SimulationParams(
+        weather_file_id=str(uuid4()),
+        space_type_params={
+            "Office": SpaceTypeParams(
+                roof_u_value_w_per_m2_k=0.25,
+                wall_u_value_w_per_m2_k=0.35,
+                lighting_power_density_w_per_m2=11.0,
+                equipment_power_density_w_per_m2=12.0,
+                infiltration_rate_m3_per_s_per_m2=0.0002,
+                ventilation_rate_m3_per_s_per_m2=0.004,
+                heating_setpoint_c=21.0,
+                heating_setback_delta_c=-3.0,
+                cooling_setpoint_c=24.0,
+                cooling_setback_delta_c=2.0,
+            ),
+            "Warehouse": SpaceTypeParams(
+                roof_u_value_w_per_m2_k=0.35,
+                wall_u_value_w_per_m2_k=0.50,
+                lighting_power_density_w_per_m2=7.0,
+                equipment_power_density_w_per_m2=3.0,
+                infiltration_rate_m3_per_s_per_m2=0.0004,
+                ventilation_rate_m3_per_s_per_m2=0.002,
+                heating_setpoint_c=15.5,
+                heating_setback_delta_c=-5.0,
+                cooling_setpoint_c=27.0,
+                cooling_setback_delta_c=3.0,
+            ),
+        },
+    )
 
     with tempfile.TemporaryDirectory() as tmpdir:
         # Mock EnergyPlus unavailability to force mock simulation
         with patch("simulator.runners.is_energyplus_available", return_value=False):
-            result = run_mock_simulation(params, Path(tmpdir))  # Call run_mock_simulation directly
+            result = run_mock_simulation(params, Path(tmpdir))
 
         # Check result structure
         assert result["status"] == "completed"
@@ -252,25 +291,41 @@ def test_run_mock_simulation():
 
 def test_simulation_with_different_params():
     """Test simulation with different parameter values."""
-    params = {
-        "floor_area_m2": 2000.0,
-        "weather_file_id": str(uuid4()),
-        "roof_u_value_w_per_m2_k": 0.2,
-        "wall_u_value_w_per_m2_k": 0.3,
-        "lighting_power_density_w_per_m2": 8.0,
-        "equipment_power_density_w_per_m2": 8.0,
-        "infiltration_rate_m3_per_s_per_m2": 0.0002,
-        "ventilation_rate_m3_per_s_per_m2": 0.0025,
-        "heating_setpoint_c": 20.0,
-        "heating_setback_delta_c": -6.0,
-        "cooling_setpoint_c": 25.0,
-        "cooling_setback_delta_c": 3.5,
-    }
+    params = SimulationParams(
+        floor_area_m2=2000.0,
+        weather_file_id=str(uuid4()),
+        space_type_params={
+            "Office": SpaceTypeParams(
+                roof_u_value_w_per_m2_k=0.2,
+                wall_u_value_w_per_m2_k=0.3,
+                lighting_power_density_w_per_m2=8.0,
+                equipment_power_density_w_per_m2=8.0,
+                infiltration_rate_m3_per_s_per_m2=0.0002,
+                ventilation_rate_m3_per_s_per_m2=0.0025,
+                heating_setpoint_c=20.0,
+                heating_setback_delta_c=-6.0,
+                cooling_setpoint_c=25.0,
+                cooling_setback_delta_c=3.5,
+            ),
+            "Warehouse": SpaceTypeParams(
+                roof_u_value_w_per_m2_k=0.3,
+                wall_u_value_w_per_m2_k=0.4,
+                lighting_power_density_w_per_m2=6.0,
+                equipment_power_density_w_per_m2=2.0,
+                infiltration_rate_m3_per_s_per_m2=0.0003,
+                ventilation_rate_m3_per_s_per_m2=0.0015,
+                heating_setpoint_c=14.0,
+                heating_setback_delta_c=-6.0,
+                cooling_setpoint_c=28.0,
+                cooling_setback_delta_c=4.0,
+            ),
+        },
+    )
 
     with tempfile.TemporaryDirectory() as tmpdir:
         # Mock EnergyPlus unavailability to force mock simulation
         with patch("simulator.runners.is_energyplus_available", return_value=False):
-            result = run_mock_simulation(params, Path(tmpdir))  # Call run_mock_simulation directly
+            result = run_mock_simulation(params, Path(tmpdir))
 
         assert result["status"] == "completed"
         assert result["metrics"]["floor_area_m2"] == 2000.0

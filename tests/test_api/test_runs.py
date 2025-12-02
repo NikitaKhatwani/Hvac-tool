@@ -43,20 +43,36 @@ def test_list_runs_empty(client: TestClient):
 
 
 def test_create_run(client: TestClient, weather_file: WeatherFile):
-    """Test creating a new simulation run with new client parameters."""
+    """Test creating a new simulation run with space_type_params."""
     params = {
         "params": {
             "weather_file_id": str(weather_file.id),
-            "roof_u_value_w_per_m2_k": 0.3,
-            "wall_u_value_w_per_m2_k": 0.5,
-            "lighting_power_density_w_per_m2": 10.0,
-            "equipment_power_density_w_per_m2": 10.0,
-            "infiltration_rate_m3_per_s_per_m2": 0.0003,
-            "ventilation_rate_m3_per_s_per_m2": 0.003,
-            "heating_setpoint_c": 21.0,
-            "heating_setback_delta_c": -5.0,
-            "cooling_setpoint_c": 24.0,
-            "cooling_setback_delta_c": 3.0,
+            "space_type_params": {
+                "Office": {
+                    "roof_u_value_w_per_m2_k": 0.3,
+                    "wall_u_value_w_per_m2_k": 0.5,
+                    "lighting_power_density_w_per_m2": 10.0,
+                    "equipment_power_density_w_per_m2": 10.0,
+                    "infiltration_rate_m3_per_s_per_m2": 0.0003,
+                    "ventilation_rate_m3_per_s_per_m2": 0.003,
+                    "heating_setpoint_c": 21.0,
+                    "heating_setback_delta_c": -5.0,
+                    "cooling_setpoint_c": 24.0,
+                    "cooling_setback_delta_c": 3.0,
+                },
+                "Warehouse": {
+                    "roof_u_value_w_per_m2_k": 0.3,
+                    "wall_u_value_w_per_m2_k": 0.5,
+                    "lighting_power_density_w_per_m2": 8.0,
+                    "equipment_power_density_w_per_m2": 5.0,
+                    "infiltration_rate_m3_per_s_per_m2": 0.0003,
+                    "ventilation_rate_m3_per_s_per_m2": 0.002,
+                    "heating_setpoint_c": 18.0,
+                    "heating_setback_delta_c": -5.0,
+                    "cooling_setpoint_c": 26.0,
+                    "cooling_setback_delta_c": 3.0,
+                },
+            },
         }
     }
 

@@ -17,6 +17,7 @@ from core.dto import (
     CancelRunResponse,
     RunCreate,
     RunResponse,
+    SimulationParams,
 )
 from core.logging import get_logger
 from core.models import Run, WeatherFile, WeatherFileAccess, ZoneResult
@@ -343,39 +344,49 @@ async def get_calculator_export(
             detail=f"Cannot export calculator data for run with status '{run.status}'. Run must be completed.",
         )
 
+    # Validate run params
+    if not run.params:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="Run has no parameters stored",
+        )
+    try:
+        sim_params = SimulationParams(**run.params)
+    except Exception as e:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail=f"Invalid simulation parameters: {e}",
+        ) from e
+
     # Get city/location from weather file if not provided
     export_city = city or ""
-    if not export_city and run.params:
-        weather_file_id = run.params.get("weather_file_id")
-        if weather_file_id:
-            # Try to find weather file and get city
-            weather = None
-            try:
-                weather_uuid = UUID(weather_file_id)
-                weather = db.get(WeatherFile, weather_uuid)
-            except ValueError:
-                weather = db.exec(
-                    select(WeatherFile).where(WeatherFile.wmo_station == weather_file_id)
-                ).first()
-            if weather and weather.city:
-                export_city = weather.city
+    if not export_city:
+        # Try to find weather file and get city
+        weather = None
+        try:
+            weather_uuid = UUID(sim_params.weather_file_id)
+            weather = db.get(WeatherFile, weather_uuid)
+        except ValueError:
+            weather = db.exec(
+                select(WeatherFile).where(WeatherFile.wmo_station == sim_params.weather_file_id)
+            ).first()
+        if weather and weather.city:
+            export_city = weather.city
 
-    # Generate design_space_file from simulation params
-    params = run.params or {}
+    # Generate design_space_file from simulation params (include all space types)
     design_space_parts = [template_type]
-    # Add key parameter values to the design space file string
-    if params.get("roof_u_value_w_per_m2_k"):
-        design_space_parts.append(f"roof_u={params['roof_u_value_w_per_m2_k']}")
-    if params.get("wall_u_value_w_per_m2_k"):
-        design_space_parts.append(f"wall_u={params['wall_u_value_w_per_m2_k']}")
-    if params.get("lighting_power_density_w_per_m2"):
-        design_space_parts.append(f"lpd={params['lighting_power_density_w_per_m2']}")
-    if params.get("equipment_power_density_w_per_m2"):
-        design_space_parts.append(f"epd={params['equipment_power_density_w_per_m2']}")
-    if params.get("heating_setpoint_c"):
-        design_space_parts.append(f"htg_sp={params['heating_setpoint_c']}")
-    if params.get("cooling_setpoint_c"):
-        design_space_parts.append(f"clg_sp={params['cooling_setpoint_c']}")
+    for space_type_name, space_type_params in sim_params.space_type_params.items():
+        prefix = space_type_name.lower()[:3]  # e.g., "off" for Office, "war" for Warehouse
+        design_space_parts.extend(
+            [
+                f"{prefix}_roof={space_type_params.roof_u_value_w_per_m2_k}",
+                f"{prefix}_wall={space_type_params.wall_u_value_w_per_m2_k}",
+                f"{prefix}_lpd={space_type_params.lighting_power_density_w_per_m2}",
+                f"{prefix}_epd={space_type_params.equipment_power_density_w_per_m2}",
+                f"{prefix}_htg={space_type_params.heating_setpoint_c}",
+                f"{prefix}_clg={space_type_params.cooling_setpoint_c}",
+            ]
+        )
     design_space_file = "_".join(design_space_parts)
 
     # Get zone results for this run
@@ -555,56 +566,56 @@ async def get_calculator_export(
                     else dict.fromkeys(CALCULATOR_BIN_LABELS, 0.0)
                 )
 
-            heating_splits.append(
-                CalculatorExportRow(
-                    building_name=building_name,
-                    space_type=space_type,
-                    source="Core",
-                    template_type=template_type,
-                    version=version,
-                    applicable_region=applicable_region,
-                    city=export_city,
-                    design_space_file=design_space_file,
-                    bin_values=core_heating_norm,
+            heating_splits.extend(
+                (
+                    CalculatorExportRow(
+                        building_name=building_name,
+                        space_type=space_type,
+                        source="Core",
+                        template_type=template_type,
+                        version=version,
+                        applicable_region=applicable_region,
+                        city=export_city,
+                        design_space_file=design_space_file,
+                        bin_values=core_heating_norm,
+                    ),
+                    CalculatorExportRow(
+                        building_name=building_name,
+                        space_type=space_type,
+                        source="Ventilation_Core",
+                        template_type=template_type,
+                        version=version,
+                        applicable_region=applicable_region,
+                        city=export_city,
+                        design_space_file=design_space_file,
+                        bin_values=core_vent_heating_norm,
+                    ),
                 )
             )
-            heating_splits.append(
-                CalculatorExportRow(
-                    building_name=building_name,
-                    space_type=space_type,
-                    source="Ventilation_Core",
-                    template_type=template_type,
-                    version=version,
-                    applicable_region=applicable_region,
-                    city=export_city,
-                    design_space_file=design_space_file,
-                    bin_values=core_vent_heating_norm,
-                )
-            )
-            cooling_splits.append(
-                CalculatorExportRow(
-                    building_name=building_name,
-                    space_type=space_type,
-                    source="Core",
-                    template_type=template_type,
-                    version=version,
-                    applicable_region=applicable_region,
-                    city=export_city,
-                    design_space_file=design_space_file,
-                    bin_values=core_cooling_norm,
-                )
-            )
-            cooling_splits.append(
-                CalculatorExportRow(
-                    building_name=building_name,
-                    space_type=space_type,
-                    source="Ventilation_Core",
-                    template_type=template_type,
-                    version=version,
-                    applicable_region=applicable_region,
-                    city=export_city,
-                    design_space_file=design_space_file,
-                    bin_values=core_vent_cooling_norm,
+            cooling_splits.extend(
+                (
+                    CalculatorExportRow(
+                        building_name=building_name,
+                        space_type=space_type,
+                        source="Core",
+                        template_type=template_type,
+                        version=version,
+                        applicable_region=applicable_region,
+                        city=export_city,
+                        design_space_file=design_space_file,
+                        bin_values=core_cooling_norm,
+                    ),
+                    CalculatorExportRow(
+                        building_name=building_name,
+                        space_type=space_type,
+                        source="Ventilation_Core",
+                        template_type=template_type,
+                        version=version,
+                        applicable_region=applicable_region,
+                        city=export_city,
+                        design_space_file=design_space_file,
+                        bin_values=core_vent_cooling_norm,
+                    ),
                 )
             )
 
@@ -657,56 +668,56 @@ async def get_calculator_export(
                     else dict.fromkeys(CALCULATOR_BIN_LABELS, 0.0)
                 )
 
-            heating_splits.append(
-                CalculatorExportRow(
-                    building_name=building_name,
-                    space_type=space_type,
-                    source="Perim",
-                    template_type=template_type,
-                    version=version,
-                    applicable_region=applicable_region,
-                    city=export_city,
-                    design_space_file=design_space_file,
-                    bin_values=perim_heating_norm,
+            heating_splits.extend(
+                (
+                    CalculatorExportRow(
+                        building_name=building_name,
+                        space_type=space_type,
+                        source="Perim",
+                        template_type=template_type,
+                        version=version,
+                        applicable_region=applicable_region,
+                        city=export_city,
+                        design_space_file=design_space_file,
+                        bin_values=perim_heating_norm,
+                    ),
+                    CalculatorExportRow(
+                        building_name=building_name,
+                        space_type=space_type,
+                        source="Ventilation_Perim",
+                        template_type=template_type,
+                        version=version,
+                        applicable_region=applicable_region,
+                        city=export_city,
+                        design_space_file=design_space_file,
+                        bin_values=perim_vent_heating_norm,
+                    ),
                 )
             )
-            heating_splits.append(
-                CalculatorExportRow(
-                    building_name=building_name,
-                    space_type=space_type,
-                    source="Ventilation_Perim",
-                    template_type=template_type,
-                    version=version,
-                    applicable_region=applicable_region,
-                    city=export_city,
-                    design_space_file=design_space_file,
-                    bin_values=perim_vent_heating_norm,
-                )
-            )
-            cooling_splits.append(
-                CalculatorExportRow(
-                    building_name=building_name,
-                    space_type=space_type,
-                    source="Perim",
-                    template_type=template_type,
-                    version=version,
-                    applicable_region=applicable_region,
-                    city=export_city,
-                    design_space_file=design_space_file,
-                    bin_values=perim_cooling_norm,
-                )
-            )
-            cooling_splits.append(
-                CalculatorExportRow(
-                    building_name=building_name,
-                    space_type=space_type,
-                    source="Ventilation_Perim",
-                    template_type=template_type,
-                    version=version,
-                    applicable_region=applicable_region,
-                    city=export_city,
-                    design_space_file=design_space_file,
-                    bin_values=perim_vent_cooling_norm,
+            cooling_splits.extend(
+                (
+                    CalculatorExportRow(
+                        building_name=building_name,
+                        space_type=space_type,
+                        source="Perim",
+                        template_type=template_type,
+                        version=version,
+                        applicable_region=applicable_region,
+                        city=export_city,
+                        design_space_file=design_space_file,
+                        bin_values=perim_cooling_norm,
+                    ),
+                    CalculatorExportRow(
+                        building_name=building_name,
+                        space_type=space_type,
+                        source="Ventilation_Perim",
+                        template_type=template_type,
+                        version=version,
+                        applicable_region=applicable_region,
+                        city=export_city,
+                        design_space_file=design_space_file,
+                        bin_values=perim_vent_cooling_norm,
+                    ),
                 )
             )
 

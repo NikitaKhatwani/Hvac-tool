@@ -12,6 +12,7 @@ from sqlmodel import select
 
 from core.config import get_settings
 from core.db import create_session_factory
+from core.dto import SimulationParams
 from core.exceptions import CancellationError, SimulationError
 from core.logging import get_logger
 from core.models import WeatherFile
@@ -109,7 +110,7 @@ def resolve_weather_files(weather_file_id: str) -> WeatherFilePaths:
 
 
 def run_simulation(
-    params: dict[str, Any],
+    params: SimulationParams,
     output_dir: str,
     progress_callback: Callable[[float, str], None] | None = None,
     cancellation_check: Callable[[], bool] | None = None,
@@ -118,7 +119,7 @@ def run_simulation(
     Execute EnergyPlus simulation with given parameters.
 
     Args:
-        params: Simulation parameters (building geometry, envelope, HVAC, etc.)
+        params: Simulation parameters including space_type_params
         output_dir: Directory to store simulation artifacts
         progress_callback: Optional callback(percent, message) for progress updates
         cancellation_check: Optional callback() -> bool to check if cancellation requested
@@ -133,17 +134,12 @@ def run_simulation(
     output_path = Path(output_dir)
     output_path.mkdir(parents=True, exist_ok=True)
 
-    logger.info("preparing_simulation", params=params, output_dir=output_dir)
+    logger.info("preparing_simulation", params=params.model_dump(), output_dir=output_dir)
 
     try:
         # Check for cancellation before starting
         if cancellation_check and cancellation_check():
             raise CancellationError("Simulation cancelled before execution")
-
-        # For real EnergyPlus simulation, weather file is required
-        weather_file_id = params.get("weather_file_id")
-        if not weather_file_id:
-            raise SimulationError("weather_file_id parameter is required")
 
         if progress_callback:
             progress_callback(2.0, "Resolving weather file...")
@@ -151,7 +147,7 @@ def run_simulation(
         if cancellation_check and cancellation_check():
             raise CancellationError("Simulation cancelled during setup")
 
-        weather_paths = resolve_weather_files(weather_file_id)
+        weather_paths = resolve_weather_files(params.weather_file_id)
         weather_path = weather_paths.epw_path
 
         # Render IDF from template
@@ -175,8 +171,8 @@ def run_simulation(
 
         if weather_paths.ddy_path:
             # Get design day selections from params, or use defaults
-            heating_design_days = params.get("heating_design_days")
-            cooling_design_days = params.get("cooling_design_days")
+            heating_design_days = params.heating_design_days
+            cooling_design_days = params.cooling_design_days
 
             if heating_design_days is None or cooling_design_days is None:
                 defaults = get_default_design_days()

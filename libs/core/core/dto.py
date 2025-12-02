@@ -7,44 +7,57 @@ from uuid import UUID
 from pydantic import BaseModel, Field
 
 
+class SpaceTypeParams(BaseModel):
+    """Parameters for a specific space type (e.g., Office, Warehouse).
+
+    Contains all thermal and operational parameters that can vary by space type.
+    All fields are required - defaults should be defined in template metadata.
+    """
+
+    # Envelope thermal performance
+    roof_u_value_w_per_m2_k: float = Field(gt=0, description="Roof U-value in W/m²·K")
+    wall_u_value_w_per_m2_k: float = Field(gt=0, description="Wall U-value in W/m²·K")
+
+    # Internal loads
+    lighting_power_density_w_per_m2: float = Field(
+        gt=0, description="Lighting power density in W/m²"
+    )
+    equipment_power_density_w_per_m2: float = Field(
+        gt=0, description="Equipment power density in W/m²"
+    )
+
+    # Ventilation and infiltration
+    infiltration_rate_m3_per_s_per_m2: float = Field(
+        ge=0, description="Infiltration rate in m³/s per m² of exterior surface"
+    )
+    ventilation_rate_m3_per_s_per_m2: float = Field(
+        ge=0, description="Ventilation rate in m³/s per m² of floor area"
+    )
+
+    # HVAC setpoints (Celsius)
+    heating_setpoint_c: float = Field(description="Occupied heating setpoint in °C")
+    heating_setback_delta_c: float = Field(
+        description="Heating setback delta in °C (typically negative)"
+    )
+    cooling_setpoint_c: float = Field(description="Occupied cooling setpoint in °C")
+    cooling_setback_delta_c: float = Field(
+        description="Cooling setback delta in °C (typically positive)"
+    )
+
+
 class SimulationParams(BaseModel):
     """Parameters for an EnergyPlus simulation run.
 
-    Focused on client-specified thermal and operational performance parameters.
-    Building geometry parameters have defaults to maintain template compatibility.
+    All thermal parameters are specified per space type via `space_type_params`.
+    Building geometry parameters are building-wide.
     """
 
     # Weather (required)
     weather_file_id: str = Field(description="Weather file ID (UUID or WMO station code)")
 
-    # Envelope thermal performance
-    roof_u_value_w_per_m2_k: float = Field(gt=0, default=0.3, description="Roof U-value in W/m²·K")
-    wall_u_value_w_per_m2_k: float = Field(gt=0, default=0.5, description="Wall U-value in W/m²·K")
-
-    # Internal loads
-    lighting_power_density_w_per_m2: float = Field(
-        gt=0, default=10.0, description="Lighting power density in W/m²"
-    )
-    equipment_power_density_w_per_m2: float = Field(
-        gt=0, default=10.0, description="Equipment power density in W/m²"
-    )
-
-    # Ventilation and infiltration
-    infiltration_rate_m3_per_s_per_m2: float = Field(
-        ge=0, default=0.0003, description="Infiltration rate in m³/s per m² of exterior surface"
-    )
-    ventilation_rate_m3_per_s_per_m2: float = Field(
-        ge=0, default=0.003, description="Ventilation rate in m³/s per m² of floor area"
-    )
-
-    # HVAC setpoints (Celsius)
-    heating_setpoint_c: float = Field(default=21.0, description="Occupied heating setpoint in °C")
-    heating_setback_delta_c: float = Field(
-        default=-5.0, description="Heating setback delta in °C (typically negative)"
-    )
-    cooling_setpoint_c: float = Field(default=24.0, description="Occupied cooling setpoint in °C")
-    cooling_setback_delta_c: float = Field(
-        default=3.0, description="Cooling setback delta in °C (typically positive)"
+    # Per-space-type parameters (required)
+    space_type_params: dict[str, SpaceTypeParams] = Field(
+        description="Parameters by space type (e.g., {'Office': {...}, 'Warehouse': {...}})",
     )
 
     # Building geometry (internal defaults for template compatibility)
@@ -143,6 +156,16 @@ class HealthResponse(BaseModel):
     redis: str | None = None
     worker: str | None = None
     timestamp: datetime
+
+
+class TemplateMetadataResponse(BaseModel):
+    """Response for template metadata including space types."""
+
+    template_name: str = Field(description="Name of the IDF template")
+    space_types: list[str] = Field(description="Available space types in this template")
+    default_params: dict[str, SpaceTypeParams] = Field(
+        description="Default parameters for each space type"
+    )
 
 
 # EoL Calculator Export DTOs

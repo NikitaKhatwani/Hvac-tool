@@ -1,15 +1,31 @@
 {
   "weather_file_id": "cd74b297-60ee-499d-90f1-124453238bb7",
-  "roof_u_value_w_per_m2_k": 0.3,
-  "wall_u_value_w_per_m2_k": 0.5,
-  "lighting_power_density_w_per_m2": 10,
-  "equipment_power_density_w_per_m2": 10,
-  "infiltration_rate_m3_per_s_per_m2": 0.0003,
-  "ventilation_rate_m3_per_s_per_m2": 0.003,
-  "heating_setpoint_c": 21,
-  "heating_setback_delta_c": -5,
-  "cooling_setpoint_c": 24,
-  "cooling_setback_delta_c": 3,
+  "space_type_params": {
+    "Office": {
+      "roof_u_value_w_per_m2_k": 0.25,
+      "wall_u_value_w_per_m2_k": 0.35,
+      "lighting_power_density_w_per_m2": 11.0,
+      "equipment_power_density_w_per_m2": 12.0,
+      "infiltration_rate_m3_per_s_per_m2": 0.0002,
+      "ventilation_rate_m3_per_s_per_m2": 0.004,
+      "heating_setpoint_c": 21.0,
+      "heating_setback_delta_c": -3.0,
+      "cooling_setpoint_c": 24.0,
+      "cooling_setback_delta_c": 2.0
+    },
+    "Warehouse": {
+      "roof_u_value_w_per_m2_k": 0.35,
+      "wall_u_value_w_per_m2_k": 0.50,
+      "lighting_power_density_w_per_m2": 7.0,
+      "equipment_power_density_w_per_m2": 3.0,
+      "infiltration_rate_m3_per_s_per_m2": 0.0004,
+      "ventilation_rate_m3_per_s_per_m2": 0.002,
+      "heating_setpoint_c": 15.5,
+      "heating_setback_delta_c": -5.0,
+      "cooling_setpoint_c": 27.0,
+      "cooling_setback_delta_c": 3.0
+    }
+  },
   "floor_area_m2": 1000,
   "aspect_ratio": 1.5,
   "orientation_deg": 0

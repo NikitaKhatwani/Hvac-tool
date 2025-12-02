@@ -251,6 +251,33 @@ class APIClient:
         result: dict[str, Any] = response.json()
         return result
 
+    # Template methods
+    def list_templates(self) -> list[str]:
+        """List all available IDF templates.
+
+        Returns:
+            List of template names (e.g., ["AMZL_v0"])
+        """
+        response = self.session.get(f"{self.base_url}/templates")
+        response.raise_for_status()
+        result: list[str] = response.json()
+        return result
+
+    def get_template_metadata(self, template_name: str) -> dict[str, Any]:
+        """Get template metadata including space types and default parameters.
+
+        Response format:
+        {
+            "template_name": "AMZL_v0",
+            "space_types": ["Office", "Warehouse"],
+            "default_params": {"Office": {...}, "Warehouse": {...}}
+        }
+        """
+        response = self.session.get(f"{self.base_url}/templates/{template_name}/metadata")
+        response.raise_for_status()
+        result: dict[str, Any] = response.json()
+        return result
+
 
 def get_client() -> APIClient:
     """Return an API client configured with the current Streamlit session token."""
