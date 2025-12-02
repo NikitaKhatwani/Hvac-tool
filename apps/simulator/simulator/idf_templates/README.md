@@ -87,6 +87,10 @@ Create `{template_name}.idf` using Jinja2 syntax. The template receives these co
 {{ space_type_params.Office.heating_setpoint_unoccupied_c }}
 {{ space_type_params.Office.cooling_setpoint_occupied_c }}
 {{ space_type_params.Office.cooling_setpoint_unoccupied_c }}
+
+! Computed SAT reset temperatures for SetpointManager:Warmest
+{{ space_type_params.Office.sat_reset_min_c }}  ! cooling_setpoint_c - 11.1°C
+{{ space_type_params.Office.sat_reset_max_c }}  ! sat_reset_min_c + 5.5°C
 ```
 
 **Building Geometry** (passed directly from params):
@@ -181,6 +185,23 @@ All fields are **required** - defaults come from the metadata file, not the code
 | `heating_setback_delta_c` | °C | Unoccupied heating reduction | -3.0 | -5.0 |
 | `cooling_setpoint_c` | °C | Occupied cooling setpoint | 24.0 | 27.0 |
 | `cooling_setback_delta_c` | °C | Unoccupied cooling increase | 2.0 | 3.0 |
+
+### Computed Fields (Auto-Generated)
+
+These fields are automatically calculated by `render_idf` and available in templates:
+
+| Parameter | Formula | Description | Office Example | Warehouse Example |
+|-----------|---------|-------------|----------------|-------------------|
+| `heating_setpoint_occupied_c` | `heating_setpoint_c` | Same as base heating setpoint | 21.0 | 15.5 |
+| `heating_setpoint_unoccupied_c` | `heating_setpoint_c + heating_setback_delta_c` | Heating setback | 18.0 | 10.5 |
+| `cooling_setpoint_occupied_c` | `cooling_setpoint_c` | Same as base cooling setpoint | 24.0 | 27.0 |
+| `cooling_setpoint_unoccupied_c` | `cooling_setpoint_c + cooling_setback_delta_c` | Cooling setup | 26.0 | 30.0 |
+| `sat_reset_min_c` | `cooling_setpoint_c - 11.1` | Minimum SAT for SetpointManager:Warmest | 12.9 | 15.9 |
+| `sat_reset_max_c` | `sat_reset_min_c + 5.5` | Maximum SAT for SetpointManager:Warmest | 18.4 | 21.4 |
+
+The SAT reset temperatures define the supply air temperature (SAT) reset range for VAV systems.
+The 11.1°C offset (20°F) ensures adequate cooling capacity, and the 5.5°C range (10°F) allows
+for energy-saving reset based on zone demand via the `SetpointManager:Warmest` strategy.
 
 ## Validation
 
