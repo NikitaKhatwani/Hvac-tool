@@ -6,7 +6,6 @@ requires-python = ">=3.11"
 
 dependencies = [
     "core",
-    "weather",
     "fastapi>=0.115.0",
     "uvicorn[standard]>=0.32.0",
     "python-multipart>=0.0.17",
@@ -19,7 +18,6 @@ dependencies = [
 
 [tool.uv.sources]
 core = { workspace = true }
-weather = { workspace = true }
 
 [tool.hatch.build.targets.wheel]
 packages = ["app"]

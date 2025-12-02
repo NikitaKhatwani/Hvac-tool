@@ -24,11 +24,10 @@ This is a uv workspace monorepo with independently buildable services:
 
 ```tree
 libs/core/       - Shared domain models, DB, config, logging, telemetry
-apps/api/        - FastAPI REST API
+apps/api/        - FastAPI REST API (includes weather file management)
 apps/worker/     - Celery background worker
 apps/simulator/  - EnergyPlus orchestration library
 apps/ui/         - Streamlit dashboard
-apps/weather/    - Weather file (EPW) management service
 migrations/      - Alembic database migrations
 tests/           - Integrated test suite
 ```
@@ -125,13 +124,13 @@ The simulator calculates two types of peak loads to serve different purposes:
 - `zones.py` - GET /zones (query zone results)
 - `artifacts.py` - GET /artifacts/{id}/idf (download)
 - `health.py` - GET /healthz (health check)
+- `weather.py` - Weather file CRUD endpoints (search, upload, download, design days)
 
-**Weather Service** (`apps/weather/`)
+**Weather Module** (`apps/api/app/weather/`)
 
-- Optional standalone service for weather file management
-- Integrated into main API via router import (`apps/api/app/main.py:12-18`)
-- `weather/routers/weather.py` - Weather file CRUD endpoints
-- `weather/parser.py` - EPW file parsing for metadata extraction
+- `parser.py` - EPW file parsing for metadata extraction
+- `ddy_parser.py` - DDY file parsing for design day data
+- `storage.py` - Weather file storage management
 
 ## Development Commands
 
@@ -359,12 +358,6 @@ For Docker/production environments, use standard environment variable injection 
 - All services must import shared code via `libs/core`
 - Use `from core.models import Run` NOT `from libs.core.models import Run`
 - Worker imports simulator dynamically to avoid circular deps (`apps/worker/worker/tasks.py:54`)
-
-### Weather Service Integration
-
-- Weather service can run standalone or integrate into main API
-- Main API conditionally imports weather router (`apps/api/app/main.py:12-18`)
-- If import fails, weather endpoints not available (graceful degradation)
 
 ## Deployment Notes
 

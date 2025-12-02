@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import re
 from dataclasses import dataclass
-from enum import Enum
+from enum import StrEnum
 from pathlib import Path  # noqa: TC003
 from typing import Any
 
@@ -13,7 +13,7 @@ from core.logging import get_logger
 logger = get_logger(__name__)
 
 
-class DesignDayType(str, Enum):
+class DesignDayType(StrEnum):
     """Categories of design days."""
 
     HEATING = "heating"
@@ -167,7 +167,7 @@ def _parse_design_day_block(block: str) -> DesignDay | None:
         max_dry_bulb = float(field_values[4]) if field_values[4] else 0.0  # N3
 
         # Humidity condition type: A5 at index 8
-        humidity_condition = field_values[8] if field_values[8] else "Wetbulb"
+        humidity_condition = field_values[8] or "Wetbulb"
 
         # Wind speed (N10) and direction (N11) at indices 15-16
         wind_speed = float(field_values[15]) if field_values[15] else 0.0

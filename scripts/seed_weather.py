@@ -13,9 +13,9 @@ import zipfile
 
 import httpx
 from sqlmodel import Session, select
-from weather.parser import parse_epw_metadata
-from weather.storage import store_seeded_weather_file
 
+from app.weather.parser import parse_epw_metadata
+from app.weather.storage import store_seeded_weather_file
 from core.db import create_session_factory
 from core.logging import configure_logging, get_logger
 from core.models import WeatherFile
