@@ -1,6 +1,9 @@
 .PHONY: help install dev up down migrate seed lint format type test clean run-sim run-api run-worker run-ui
 
-# Load environment variables from .env file if it exists
+# Create .env from .env.example if it doesn't exist
+$(shell test -f .env || cp .env.example .env)
+
+# Load environment variables from .env file
 include .env
 export $(shell cut -d= -f1 .env)
 
