@@ -20,7 +20,6 @@ RUN --mount=type=cache,target=/root/.cache \
 # Copy project sources
 COPY pyproject.toml uv.lock ./
 ADD libs/core ./libs/core
-ADD apps/weather/ ./apps/weather/
 ADD apps/api/ ./apps/api/
 COPY migrations/ ./migrations/
 COPY scripts/ ./scripts/
