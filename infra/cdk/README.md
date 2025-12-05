@@ -14,7 +14,7 @@ Minimal AWS infrastructure for client demos. Runs everything on a single EC2 ins
 
 ## Architecture
 
-```
+```plain
 ┌─────────────────────────────────────────┐
 │       t4g.small EC2 Spot Instance       │
 │              (~$5/month)                │
@@ -69,7 +69,18 @@ uv run cdk deploy
 
 ### After Deployment
 
+0. **Get the instance ID**:
+
+   ```bash
+   # Get instance details
+   aws ec2 describe-instances \
+      --filters "Name=instance-state-name,Values=running" \
+      --query "Reservations[*].Instances[*].[InstanceId,PublicIpAddress,Tags[?Key=='Name'].Value|[0],State.Name]" \
+      --output table
+   ```
+
 1. **Connect to the instance** (SSM or SSH):
+
    ```bash
    # Using SSM (no SSH key needed)
    aws ssm start-session --target <instance-id>
@@ -79,6 +90,7 @@ uv run cdk deploy
    ```
 
 2. **Set up Git for private repos** (if needed):
+
    ```bash
    # Generate SSH key
    ssh-keygen -t ed25519 -C "demo-server" -f ~/.ssh/github -N ""
@@ -98,6 +110,7 @@ uv run cdk deploy
    ```
 
 3. **Clone the repository**:
+
    ```bash
    sudo chown -R $(whoami):$(whoami) /opt/app
    cd /opt/app
@@ -106,17 +119,20 @@ uv run cdk deploy
    ```
 
 4. **Build and start services**:
+
    ```bash
    docker compose -f infra/docker/docker-compose.prod.yml up -d --build
    ```
 
 5. **Run database migrations**:
+
    ```bash
    # Wait for services to be healthy, then run migrations
    docker compose -f infra/docker/docker-compose.prod.yml exec -w /app/migrations api alembic upgrade head
    ```
 
 6. **Seed weather files**:
+
    ```bash
    docker compose -f infra/docker/docker-compose.prod.yml exec -w /app api python -m scripts.seed_weather
    ```
@@ -177,6 +193,7 @@ This is a **demo setup**, not production-ready:
 - SSH port open (restrict to your IP in security group)
 
 For production, consider a full ECS/Fargate setup with:
+
 - VPC endpoints for network isolation
 - RDS for managed PostgreSQL
 - ALB with HTTPS
