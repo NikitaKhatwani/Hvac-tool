@@ -329,6 +329,76 @@ def cleanup_old_runs() -> dict[str, int]:
         return {"deleted": total_deleted}
 
 
+@app.task(name="worker.tasks.list_templates")
+def list_templates() -> list[str]:
+    """List available IDF templates.
+
+    Returns:
+        List of template names
+    """
+    from simulator.templating import list_available_templates
+
+    return list_available_templates()
+
+
+@app.task(name="worker.tasks.get_template_metadata")
+def get_template_metadata(template_name: str) -> dict[str, Any]:
+    """Get metadata for a template including space types and default params.
+
+    Args:
+        template_name: Name of the template
+
+    Returns:
+        Dict with template_name, space_types, and default_params
+    """
+    from simulator.templating import get_default_space_type_params, load_template_metadata
+
+    metadata = load_template_metadata(template_name)
+    default_params = get_default_space_type_params(template_name)
+
+    return {
+        "template_name": template_name,
+        "space_types": metadata.get("space_types", []),
+        "default_params": {k: v.model_dump() for k, v in default_params.items()},
+    }
+
+
+@app.task(name="worker.tasks.get_template_space_types")
+def get_template_space_types(template_name: str) -> list[str]:
+    """Get space types for a template.
+
+    Args:
+        template_name: Name of the template
+
+    Returns:
+        List of space type names
+    """
+    from simulator.templating import get_space_types
+
+    return get_space_types(template_name)
+
+
+@app.task(name="worker.tasks.get_space_type_defaults")
+def get_space_type_defaults(template_name: str, space_type: str) -> dict[str, Any] | None:
+    """Get default parameters for a specific space type.
+
+    Args:
+        template_name: Name of the template
+        space_type: Name of the space type
+
+    Returns:
+        Default parameters dict, or None if space type not found
+    """
+    from simulator.templating import get_default_space_type_params
+
+    default_params = get_default_space_type_params(template_name)
+
+    if space_type not in default_params:
+        return None
+
+    return default_params[space_type].model_dump()
+
+
 @app.task(name="worker.tasks.check_energyplus_version")
 def check_energyplus_version() -> dict[str, Any]:
     """

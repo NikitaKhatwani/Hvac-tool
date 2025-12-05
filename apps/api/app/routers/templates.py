@@ -1,16 +1,15 @@
 """API routes for IDF template metadata."""
 
+from celery.exceptions import TimeoutError as CeleryTimeoutError
 from fastapi import APIRouter, HTTPException
 
+from app.deps import CeleryApp
 from core.dto import SpaceTypeParams, TemplateMetadataResponse
-from simulator.templating import (
-    get_default_space_type_params,
-    get_space_types,
-    list_available_templates,
-    load_template_metadata,
-)
 
 router = APIRouter(prefix="/templates", tags=["templates"])
+
+# Timeout for Celery task calls (seconds)
+TASK_TIMEOUT = 10
 
 # OpenAPI example data
 _EXAMPLE_SPACE_TYPE_PARAMS = {
@@ -48,15 +47,24 @@ _EXAMPLE_WAREHOUSE_PARAMS = {
             "description": "List of available template names",
             "content": {"application/json": {"example": ["AMZL_v0"]}},
         },
+        503: {
+            "description": "Worker unavailable",
+            "content": {"application/json": {"example": {"detail": "Worker unavailable"}}},
+        },
     },
 )
-async def list_templates() -> list[str]:
+async def list_templates(celery: CeleryApp) -> list[str]:
     """
     List all available IDF templates.
 
     Returns templates that have both an IDF file and valid metadata with space types.
     """
-    return list_available_templates()
+    try:
+        task = celery.send_task("worker.tasks.list_templates")
+        result: list[str] = task.get(timeout=TASK_TIMEOUT)
+        return result
+    except CeleryTimeoutError as e:
+        raise HTTPException(status_code=503, detail="Worker unavailable") from e
 
 
 @router.get(
@@ -88,9 +96,13 @@ async def list_templates() -> list[str]:
                 }
             },
         },
+        503: {
+            "description": "Worker unavailable",
+            "content": {"application/json": {"example": {"detail": "Worker unavailable"}}},
+        },
     },
 )
-async def get_template_metadata(template_name: str) -> TemplateMetadataResponse:
+async def get_template_metadata(template_name: str, celery: CeleryApp) -> TemplateMetadataResponse:
     """
     Get metadata for an IDF template including available space types.
 
@@ -100,19 +112,28 @@ async def get_template_metadata(template_name: str) -> TemplateMetadataResponse:
     Returns:
         Template metadata including space types and default parameters
     """
-    metadata = load_template_metadata(template_name)
+    try:
+        task = celery.send_task("worker.tasks.get_template_metadata", args=[template_name])
+        result: dict[str, object] = task.get(timeout=TASK_TIMEOUT)
+    except CeleryTimeoutError as e:
+        raise HTTPException(status_code=503, detail="Worker unavailable") from e
 
-    if not metadata.get("space_types"):
+    if not result.get("space_types"):
         raise HTTPException(
             status_code=404,
             detail=f"Template '{template_name}' not found or has no space types defined",
         )
 
-    default_params = get_default_space_type_params(template_name)
+    # Convert default_params dicts back to SpaceTypeParams
+    default_params_raw = result.get("default_params", {})
+    default_params = {
+        k: SpaceTypeParams(**v)  # type: ignore[arg-type]
+        for k, v in default_params_raw.items()  # type: ignore[union-attr]
+    }
 
     return TemplateMetadataResponse(
         template_name=template_name,
-        space_types=metadata.get("space_types", []),
+        space_types=result.get("space_types", []),  # type: ignore[arg-type]
         default_params=default_params,
     )
 
@@ -135,9 +156,13 @@ async def get_template_metadata(template_name: str) -> TemplateMetadataResponse:
                 }
             },
         },
+        503: {
+            "description": "Worker unavailable",
+            "content": {"application/json": {"example": {"detail": "Worker unavailable"}}},
+        },
     },
 )
-async def get_template_space_types(template_name: str) -> list[str]:
+async def get_template_space_types(template_name: str, celery: CeleryApp) -> list[str]:
     """
     Get available space types for a template.
 
@@ -147,7 +172,11 @@ async def get_template_space_types(template_name: str) -> list[str]:
     Returns:
         List of space type names
     """
-    space_types = get_space_types(template_name)
+    try:
+        task = celery.send_task("worker.tasks.get_template_space_types", args=[template_name])
+        space_types: list[str] = task.get(timeout=TASK_TIMEOUT)
+    except CeleryTimeoutError as e:
+        raise HTTPException(status_code=503, detail="Worker unavailable") from e
 
     if not space_types:
         raise HTTPException(
@@ -187,9 +216,15 @@ async def get_template_space_types(template_name: str) -> list[str]:
                 }
             },
         },
+        503: {
+            "description": "Worker unavailable",
+            "content": {"application/json": {"example": {"detail": "Worker unavailable"}}},
+        },
     },
 )
-async def get_space_type_defaults(template_name: str, space_type: str) -> SpaceTypeParams:
+async def get_space_type_defaults(
+    template_name: str, space_type: str, celery: CeleryApp
+) -> SpaceTypeParams:
     """
     Get default parameters for a specific space type.
 
@@ -200,12 +235,18 @@ async def get_space_type_defaults(template_name: str, space_type: str) -> SpaceT
     Returns:
         Default parameters for the space type
     """
-    default_params = get_default_space_type_params(template_name)
+    try:
+        task = celery.send_task(
+            "worker.tasks.get_space_type_defaults", args=[template_name, space_type]
+        )
+        result: dict[str, object] | None = task.get(timeout=TASK_TIMEOUT)
+    except CeleryTimeoutError as e:
+        raise HTTPException(status_code=503, detail="Worker unavailable") from e
 
-    if space_type not in default_params:
+    if result is None:
         raise HTTPException(
             status_code=404,
             detail=f"Space type '{space_type}' not found in template '{template_name}'",
         )
 
-    return default_params[space_type]
+    return SpaceTypeParams(**result)  # type: ignore[arg-type]

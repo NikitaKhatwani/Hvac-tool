@@ -8,7 +8,7 @@ from fastapi.testclient import TestClient
 
 def test_health_check_all_services_healthy(client: TestClient, mock_celery: MagicMock):
     """Test health check when all services including worker are healthy."""
-    # Mock the Celery task result for successful EnergyPlus check
+    # Override the default mock side_effect with a custom one for this test
     mock_result = MagicMock()
     mock_result.get.return_value = {
         "available": True,
@@ -17,6 +17,7 @@ def test_health_check_all_services_healthy(client: TestClient, mock_celery: Magi
         "error": None,
         "executable": "/opt/energyplus/energyplus",
     }
+    mock_celery.send_task.side_effect = None
     mock_celery.send_task.return_value = mock_result
 
     response = client.get("/healthz")
@@ -36,17 +37,7 @@ def test_health_check_all_services_healthy(client: TestClient, mock_celery: Magi
 
 def test_health_check_worker_energyplus_not_available(client: TestClient, mock_celery: MagicMock):
     """Test health check when EnergyPlus is not available but other services are healthy."""
-    # Mock the Celery task result for EnergyPlus not found
-    mock_result = MagicMock()
-    mock_result.get.return_value = {
-        "available": False,
-        "version_output": None,
-        "exit_code": None,
-        "error": "EnergyPlus executable not found",
-        "executable": None,
-    }
-    mock_celery.send_task.return_value = mock_result
-
+    # The default mock already returns EnergyPlus not available, so just use it
     response = client.get("/healthz")
     assert response.status_code == 200
     data = response.json()
@@ -65,6 +56,7 @@ def test_health_check_worker_timeout(client: TestClient, mock_celery: MagicMock)
     # Mock the Celery task to raise timeout
     mock_result = MagicMock()
     mock_result.get.side_effect = CeleryTimeoutError("Task timed out")
+    mock_celery.send_task.side_effect = None
     mock_celery.send_task.return_value = mock_result
 
     response = client.get("/healthz")
@@ -103,6 +95,7 @@ def test_health_check_worker_unexpected_error(client: TestClient, mock_celery: M
     # Mock get to raise unexpected exception
     mock_result = MagicMock()
     mock_result.get.side_effect = RuntimeError("Unexpected error")
+    mock_celery.send_task.side_effect = None
     mock_celery.send_task.return_value = mock_result
 
     response = client.get("/healthz")
@@ -120,7 +113,7 @@ def test_health_check_worker_caching(
     client: TestClient, mock_celery: MagicMock, mock_redis: MagicMock
 ):
     """Test that worker health check results are cached to prevent queue pollution."""
-    # Mock the Celery task result
+    # Override the default mock side_effect with a custom one for this test
     mock_result = MagicMock()
     mock_result.get.return_value = {
         "available": True,
@@ -129,6 +122,7 @@ def test_health_check_worker_caching(
         "error": None,
         "executable": "/opt/energyplus/energyplus",
     }
+    mock_celery.send_task.side_effect = None
     mock_celery.send_task.return_value = mock_result
 
     # Configure Redis mock to simulate caching behavior:

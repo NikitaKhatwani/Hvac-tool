@@ -39,12 +39,67 @@ def session_fixture(engine: Engine) -> Generator[Session, None, None]:
 
 @pytest.fixture(name="mock_celery")
 def mock_celery_fixture() -> MagicMock:
-    """Create mock Celery app that doesn't require Redis."""
+    """Create mock Celery app that doesn't require Redis.
+
+    For template tasks, this mock calls the actual simulator functions
+    to return real data, simulating what the worker would do.
+    """
+    from simulator.templating import (
+        get_default_space_type_params,
+        get_space_types,
+        list_available_templates,
+        load_template_metadata,
+    )
+
     mock_celery = MagicMock()
-    # Mock send_task to return a mock AsyncResult
-    mock_result = MagicMock()
-    mock_result.id = "mock-task-id"
-    mock_celery.send_task.return_value = mock_result
+
+    def mock_send_task(task_name: str, args: list[Any] | None = None, **kwargs: Any) -> MagicMock:
+        """Mock send_task that returns results for template tasks."""
+        mock_result = MagicMock()
+        mock_result.id = "mock-task-id"
+        args = args or []
+
+        # Handle template tasks by calling actual simulator functions
+        if task_name == "worker.tasks.list_templates":
+            mock_result.get.return_value = list_available_templates()
+        elif task_name == "worker.tasks.get_template_metadata":
+            template_name = args[0] if args else "AMZL_v0"
+            metadata = load_template_metadata(template_name)
+            default_params = get_default_space_type_params(template_name)
+            mock_result.get.return_value = {
+                "template_name": template_name,
+                "space_types": metadata.get("space_types", []),
+                "default_params": {k: v.model_dump() for k, v in default_params.items()},
+            }
+        elif task_name == "worker.tasks.get_template_space_types":
+            template_name = args[0] if args else "AMZL_v0"
+            mock_result.get.return_value = get_space_types(template_name)
+        elif task_name == "worker.tasks.get_space_type_defaults":
+            template_name = args[0] if len(args) > 0 else "AMZL_v0"
+            space_type = args[1] if len(args) > 1 else "Office"
+            default_params = get_default_space_type_params(template_name)
+            if space_type in default_params:
+                mock_result.get.return_value = default_params[space_type].model_dump()
+            else:
+                mock_result.get.return_value = None
+        elif task_name == "worker.tasks.check_energyplus_version":
+            # Default: EnergyPlus not available (can be overridden in individual tests)
+            mock_result.get.return_value = {
+                "available": False,
+                "version_output": None,
+                "exit_code": None,
+                "error": "EnergyPlus executable not found",
+                "executable": None,
+            }
+        else:
+            # Default mock behavior for other tasks
+            mock_result.get.return_value = None
+
+        return mock_result
+
+    mock_celery.send_task.side_effect = mock_send_task
+    # Store the mock_send_task function so tests can wrap/modify it
+    mock_celery._default_send_task = mock_send_task
     return mock_celery
 
 
