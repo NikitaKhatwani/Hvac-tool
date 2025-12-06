@@ -132,6 +132,8 @@ class WeatherFile(SQLModel, table=True):
     longitude_deg: float = Field(default=0.0)
     elevation_m: float | None = Field(default=None)  # meters
     wmo_station: str | None = Field(default=None, index=True)  # WMO station ID
+    tmy_type: str | None = Field(default=None, index=True)  # TMY3, TMYx, CWEC, IWEC, etc.
+    tmy_years: str | None = Field(default=None, index=True)  # 2004-2018, 2007-2021, etc.
     source: str = Field(default="seeded")  # seeded, custom, uploaded
     file_path: str = Field(default="")
     sha256: str = Field(default="", index=True)

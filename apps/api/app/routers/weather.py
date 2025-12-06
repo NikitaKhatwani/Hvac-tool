@@ -133,6 +133,7 @@ async def search_weather_files(
     q: str | None = None,
     climate_zone: str | None = None,
     country: str | None = None,
+    tmy_type: str | None = None,
     skip: int = 0,
     limit: int = 100,
 ) -> list[WeatherFile]:
@@ -156,6 +157,8 @@ async def search_weather_files(
         query = query.where(WeatherFile.climate_zone == climate_zone)
     if country:
         query = query.where(col(WeatherFile.country).ilike(f"%{country}%"))
+    if tmy_type:
+        query = query.where(WeatherFile.tmy_type == tmy_type)
 
     query = query.order_by(WeatherFile.location_name).offset(skip).limit(limit)
 
@@ -165,6 +168,7 @@ async def search_weather_files(
         query=q,
         climate_zone=climate_zone,
         country=country,
+        tmy_type=tmy_type,
         results_count=len(results),
     )
     return list(results)
@@ -243,6 +247,8 @@ async def upload_weather_file(
             longitude_deg=metadata["longitude_deg"],
             elevation_m=metadata.get("elevation_m"),
             wmo_station=metadata.get("wmo_station"),
+            tmy_type=metadata.get("tmy_type"),
+            tmy_years=metadata.get("tmy_years"),
             source="uploaded",
             file_path="",
             sha256=sha256,

@@ -61,52 +61,94 @@ def resolve_weather_files(weather_file_id: str) -> WeatherFilePaths:
     """
     Resolve weather file ID to file paths (EPW and DDY).
 
+    Supports multiple identifier formats:
+        - UUID: Direct lookup by primary key (e.g., "a1b2c3d4-...")
+        - WMO station code: e.g., "725300" (errors if multiple variants exist)
+        - Qualified WMO: e.g., "725300:TMY3" (lookup by WMO + TMY type)
+
     Args:
-        weather_file_id: UUID or WMO station code
+        weather_file_id: UUID, WMO station code, or qualified WMO:tmy_type
 
     Returns:
         WeatherFilePaths with paths to EPW and optionally DDY file
 
     Raises:
-        SimulationError: If weather file not found
+        SimulationError: If weather file not found or multiple variants exist
     """
     with SessionLocal() as session:
+        weather: WeatherFile | None = None
+
         # Try as UUID first
         try:
             uuid = UUID(weather_file_id)
             weather = session.get(WeatherFile, uuid)
+            if weather:
+                return _build_weather_paths(weather)
         except ValueError:
-            # Try as WMO station code
+            pass  # Not a UUID, continue with other formats
+
+        # Try qualified WMO format: "725300:TMY3"
+        if ":" in weather_file_id:
+            wmo_part, tmy_type_part = weather_file_id.split(":", 1)
             weather = session.exec(
-                select(WeatherFile).where(WeatherFile.wmo_station == weather_file_id)
+                select(WeatherFile).where(
+                    WeatherFile.wmo_station == wmo_part,
+                    WeatherFile.tmy_type == tmy_type_part,
+                )
             ).first()
-
-        if not weather:
-            raise SimulationError(f"Weather file not found: {weather_file_id}")
-
-        epw_path = get_settings().artifacts_base_path / weather.file_path
-        if not epw_path.exists():
-            raise SimulationError(f"Weather file not found on disk: {epw_path}")
-
-        # Check for corresponding DDY file
-        ddy_path = epw_path.with_suffix(".ddy")
-        if not ddy_path.exists():
-            ddy_path = None
-            logger.warning(
-                "ddy_file_not_found",
-                weather_id=str(weather.id),
-                expected_path=str(epw_path.with_suffix(".ddy")),
+            if weather:
+                return _build_weather_paths(weather)
+            raise SimulationError(
+                f"Weather file not found for WMO {wmo_part} with TMY type {tmy_type_part}"
             )
 
-        logger.info(
-            "weather_files_resolved",
+        # Plain WMO station code - check for multiple variants
+        weather_records = session.exec(
+            select(WeatherFile).where(WeatherFile.wmo_station == weather_file_id)
+        ).all()
+
+        if len(weather_records) == 0:
+            raise SimulationError(f"Weather file not found: {weather_file_id}")
+
+        if len(weather_records) > 1:
+            variants = [
+                f"{w.tmy_type or 'unknown'}" + (f"-{w.tmy_years}" if w.tmy_years else "")
+                for w in weather_records
+            ]
+            raise SimulationError(
+                f"Multiple weather file variants exist for WMO {weather_file_id}: "
+                f"{', '.join(variants)}. Please specify by UUID or use qualified format "
+                f"(e.g., '{weather_file_id}:{weather_records[0].tmy_type}')."
+            )
+
+        return _build_weather_paths(weather_records[0])
+
+
+def _build_weather_paths(weather: WeatherFile) -> WeatherFilePaths:
+    """Build WeatherFilePaths from a WeatherFile record."""
+    epw_path = get_settings().artifacts_base_path / weather.file_path
+    if not epw_path.exists():
+        raise SimulationError(f"Weather file not found on disk: {epw_path}")
+
+    # Check for corresponding DDY file
+    ddy_path = epw_path.with_suffix(".ddy")
+    if not ddy_path.exists():
+        ddy_path = None
+        logger.warning(
+            "ddy_file_not_found",
             weather_id=str(weather.id),
-            location=weather.location_name,
-            epw_path=str(epw_path),
-            ddy_path=str(ddy_path) if ddy_path else None,
+            expected_path=str(epw_path.with_suffix(".ddy")),
         )
 
-        return WeatherFilePaths(epw_path=epw_path, ddy_path=ddy_path)
+    logger.info(
+        "weather_files_resolved",
+        weather_id=str(weather.id),
+        location=weather.location_name,
+        epw_path=str(epw_path),
+        ddy_path=str(ddy_path) if ddy_path else None,
+    )
+
+    return WeatherFilePaths(epw_path=epw_path, ddy_path=ddy_path)
 
 
 def run_simulation(

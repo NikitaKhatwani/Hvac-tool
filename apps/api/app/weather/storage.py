@@ -40,20 +40,25 @@ def store_seeded_weather_file(
     country: str,
     city: str,
     wmo_station: str | None = None,
+    tmy_type: str | None = None,
+    tmy_years: str | None = None,
     ddy_path: Path | None = None,
 ) -> tuple[Path, Path]:
     """
     Store seeded weather files (EPW and optionally DDY) in organized directory structure.
 
     Storage paths:
-        - artifacts/weather/{country}/{city}/{wmo_station}.epw
-        - artifacts/weather/{country}/{city}/{wmo_station}.ddy (if provided)
+        - artifacts/weather/{country}/{city}/{wmo_station}_{tmy_type}.epw
+        - artifacts/weather/{country}/{city}/{wmo_station}_{tmy_type}-{tmy_years}.epw (with years)
+        - artifacts/weather/{country}/{city}/{wmo_station}_{tmy_type}.ddy (if provided)
 
     Args:
         epw_path: Source EPW file path
         country: Country name (used for directory)
         city: City name (used for directory)
         wmo_station: WMO station ID (used for filename)
+        tmy_type: TMY dataset type (TMY3, TMYx, CWEC, etc.)
+        tmy_years: Year range for TMYx datasets (2004-2018, etc.)
         ddy_path: Optional source DDY file path
 
     Returns:
@@ -73,8 +78,13 @@ def store_seeded_weather_file(
         target_dir = base_path / country_safe / city_safe
         target_dir.mkdir(parents=True, exist_ok=True)
 
-        # Generate base filename
+        # Generate base filename with TMY type to prevent conflicts
         base_filename = wmo_station if wmo_station else city_safe
+        if tmy_type:
+            tmy_suffix = tmy_type
+            if tmy_years:
+                tmy_suffix = f"{tmy_type}-{tmy_years}"
+            base_filename = f"{base_filename}_{sanitize_path_component(tmy_suffix)}"
 
         # Store EPW file
         epw_target_path = target_dir / f"{base_filename}.epw"

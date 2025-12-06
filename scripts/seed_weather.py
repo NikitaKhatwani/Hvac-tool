@@ -291,13 +291,15 @@ def seed_weather_file(session: Session, url: str) -> WeatherFile | None:
             download_result.cleanup()
             return existing
 
-        # Store files (EPW and optionally DDY)
+        # Store files (EPW and optionally DDY) with TMY type in filename
         stored_path, relative_path = store_seeded_weather_file(
             epw_path=download_result.epw_path,
             ddy_path=download_result.ddy_path,
             country=metadata["country"],
             city=metadata["city"],
             wmo_station=metadata.get("wmo_station"),
+            tmy_type=metadata.get("tmy_type"),
+            tmy_years=metadata.get("tmy_years"),
         )
 
         # Create database record
@@ -311,6 +313,8 @@ def seed_weather_file(session: Session, url: str) -> WeatherFile | None:
             longitude_deg=metadata["longitude_deg"],
             elevation_m=metadata.get("elevation_m"),
             wmo_station=metadata.get("wmo_station"),
+            tmy_type=metadata.get("tmy_type"),
+            tmy_years=metadata.get("tmy_years"),
             source="seeded",
             file_path=relative_path.as_posix(),
             sha256=sha256,

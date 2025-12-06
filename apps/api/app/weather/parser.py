@@ -1,5 +1,6 @@
 """EPW file parser for extracting metadata."""
 
+import re
 from pathlib import Path
 from typing import Any
 
@@ -12,6 +13,46 @@ class EPWParseError(Exception):
     """Raised when EPW file cannot be parsed."""
 
     pass
+
+
+def parse_tmy_components(data_source: str) -> tuple[str, str | None]:
+    """
+    Parse EPW data_source string into TMY type and optional year range.
+
+    EPW files contain various weather dataset types in the data_source field:
+    - TMY3: US Typical Meteorological Year 3
+    - TMYx 2004-2018: Extended TMY with year range
+    - CWEC: Canadian Weather for Energy Calculation
+    - IWEC: International Weather for Energy Calculation
+    - CSWD: China Standard Weather Data
+    - IGDG: Italian design reference years
+    - INMET: Brazilian standard
+    - ISHRAE: Indian Standard
+
+    Args:
+        data_source: Raw data_source string from EPW header
+
+    Returns:
+        Tuple of (tmy_type, tmy_years or None)
+
+    Examples:
+        >>> parse_tmy_components("TMY3")
+        ('TMY3', None)
+        >>> parse_tmy_components("TMYx 2004-2018")
+        ('TMYx', '2004-2018')
+        >>> parse_tmy_components("CWEC")
+        ('CWEC', None)
+    """
+    data_source = data_source.strip()
+    if not data_source:
+        return ("", None)
+
+    # Pattern: type followed by optional year range like "2004-2018" or "2007-2021"
+    match = re.match(r"^(\S+)\s+(\d{4}-\d{4})$", data_source)
+    if match:
+        return match.group(1), match.group(2)
+
+    return data_source, None
 
 
 def parse_epw_metadata(file_path: Path) -> dict[str, Any]:
@@ -68,6 +109,9 @@ def parse_epw_metadata(file_path: Path) -> dict[str, Any]:
             # Infer climate zone from latitude (simplified heuristic)
             climate_zone = infer_climate_zone(latitude_deg, country)
 
+            # Parse TMY type and year range from data_source
+            tmy_type, tmy_years = parse_tmy_components(data_source)
+
             metadata = {
                 "location_name": location_name,
                 "city": city,
@@ -80,6 +124,8 @@ def parse_epw_metadata(file_path: Path) -> dict[str, Any]:
                 "wmo_station": wmo_station,
                 "time_zone": time_zone,
                 "data_source": data_source,
+                "tmy_type": tmy_type,
+                "tmy_years": tmy_years,
             }
 
             logger.info(
