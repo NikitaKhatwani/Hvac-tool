@@ -25,7 +25,7 @@ logger = get_logger(__name__)
 SessionLocal = create_session_factory()
 
 
-# Curated list of ~50 global locations covering all ASHRAE climate zones
+# Curated list of ~30 global locations covering all ASHRAE climate zones
 WEATHER_LOCATIONS = [
     # US - Major cities across all climate zones
     {
@@ -49,11 +49,11 @@ WEATHER_LOCATIONS = [
         "priority": 1,
     },
     {
-        "url": "https://climate.onebuilding.org/WMO_Region_4_North_and_Central_America/USA_United_States_of_America/IL_Illinois/USA_IL_Chicago-OHare.Intl.AP.725300_TMY3.zip",
+        "url": "https://climate.onebuilding.org/WMO_Region_4_North_and_Central_America/USA_United_States_of_America/IL_Illinois/USA_IL_Chicago.OHare.Intl.AP.725300_TMY3.zip",
         "priority": 1,
     },
     {
-        "url": "https://climate.onebuilding.org/WMO_Region_4_North_and_Central_America/USA_United_States_of_America/NY_New_York/USA_NY_New.York-J.F.Kennedy.Intl.AP.744860_TMY3.zip",
+        "url": "https://climate.onebuilding.org/WMO_Region_4_North_and_Central_America/USA_United_States_of_America/NY_New_York/USA_NY_New.York-Kennedy.Intl.AP.744860_TMY3.zip",
         "priority": 1,
     },
     {
@@ -65,7 +65,7 @@ WEATHER_LOCATIONS = [
         "priority": 1,
     },
     {
-        "url": "https://climate.onebuilding.org/WMO_Region_4_North_and_Central_America/USA_United_States_of_America/CO_Colorado/USA_CO_Denver-Stapleton.Intl.AP.724690_TMY3.zip",
+        "url": "https://climate.onebuilding.org/WMO_Region_4_North_and_Central_America/USA_United_States_of_America/CO_Colorado/USA_CO_Denver.Intl.AP.725650_TMY3.zip",
         "priority": 1,
     },
     {
@@ -73,12 +73,12 @@ WEATHER_LOCATIONS = [
         "priority": 1,
     },
     {
-        "url": "https://climate.onebuilding.org/WMO_Region_4_North_and_Central_America/USA_United_States_of_America/AK_Alaska/USA_AK_Anchorage-Ted.Stevens.Intl.AP.702730_TMY3.zip",
+        "url": "https://climate.onebuilding.org/WMO_Region_4_North_and_Central_America/USA_United_States_of_America/AK_Alaska/USA_AK_Anchorage-Merrill.Field.702735_TMY3.zip",
         "priority": 1,
     },
     # Canada
     {
-        "url": "https://climate.onebuilding.org/WMO_Region_4_North_and_Central_America/CAN_Canada/ON_Ontario/CAN_ON_Toronto.716240_CWEC.zip",
+        "url": "https://climate.onebuilding.org/WMO_Region_4_North_and_Central_America/CAN_Canada/ON_Ontario/CAN_ON_Toronto.Pearson.Intl.AP.716240_CWEC.zip",
         "priority": 2,
     },
     {
@@ -91,68 +91,68 @@ WEATHER_LOCATIONS = [
     },
     # Europe
     {
-        "url": "https://climate.onebuilding.org/WMO_Region_6_Europe/GBR_United_Kingdom/ENG_England/GBR_ENG_London.City.AP.037760_TMYx.2004-2018.zip",
+        "url": "https://climate.onebuilding.org/WMO_Region_6_Europe/GBR_United_Kingdom/ENG_England/GBR_ENG_London-Heathrow.Intl.AP.037720_TMYx.2004-2018.zip",
         "priority": 2,
     },
     {
-        "url": "https://climate.onebuilding.org/WMO_Region_6_Europe/FRA_France/IDF_Ile-de-France/FRA_IDF_Paris-Orly.AP.071490_TMYx.2004-2018.zip",
+        "url": "https://climate.onebuilding.org/WMO_Region_6_Europe/FRA_France/IF_Ile-de-France/FRA_IF_Paris-Orly.AP.071490_TMYx.2004-2018.zip",
         "priority": 2,
     },
     {
-        "url": "https://climate.onebuilding.org/WMO_Region_6_Europe/DEU_Germany/BE_Berlin/DEU_BE_Berlin-Tegel.AP.103840_TMYx.2004-2018.zip",
+        "url": "https://climate.onebuilding.org/WMO_Region_6_Europe/DEU_Germany/BE_Berlin/DEU_BE_Berlin-Tegel.AP.103820_TMYx.2004-2018.zip",
         "priority": 2,
     },
     {
-        "url": "https://climate.onebuilding.org/WMO_Region_6_Europe/ESP_Spain/Madrid/ESP_Madrid.082210_SWEC.zip",
+        "url": "https://climate.onebuilding.org/WMO_Region_6_Europe/ESP_Spain/MD_Madrid/ESP_MD_Madrid-Barajas-Suarez.AP.082210_TMYx.2004-2018.zip",
         "priority": 2,
     },
     {
-        "url": "https://climate.onebuilding.org/WMO_Region_6_Europe/ITA_Italy/RM_Roma/ITA_RM_Rome-Ciampino.AP.162390_IGDG.zip",
+        "url": "https://climate.onebuilding.org/WMO_Region_6_Europe/ITA_Italy/LZ_Lazio/ITA_LZ_Roma-Ciampino.AP.162390_TMYx.2004-2018.zip",
         "priority": 2,
     },
     # Asia
     {
-        "url": "https://climate.onebuilding.org/WMO_Region_2_Asia/CHN_China/BJ_Beijing/CHN_BJ_Beijing.Capital.Intl.AP.545110_CSWD.zip",
+        "url": "https://climate.onebuilding.org/WMO_Region_2_Asia/CHN_China/BJ_Beijing/CHN_BJ_Beijing-Capital.Intl.AP.545110_TMYx.2004-2018.zip",
         "priority": 2,
     },
     {
-        "url": "https://climate.onebuilding.org/WMO_Region_2_Asia/JPN_Japan/13_Tokyo/JPN_13_Tokyo.476200_IWEC.zip",
+        "url": "https://climate.onebuilding.org/WMO_Region_2_Asia/JPN_Japan/TK_Tokyo/JPN_TK_Tokyo.Intl.AP-Haneda.AP.476710_TMYx.2004-2018.zip",
         "priority": 2,
     },
     {
-        "url": "https://climate.onebuilding.org/WMO_Region_2_Asia/IND_India/DL_Delhi/IND_DL_New.Delhi-Safdarjung.AP.421820_ISHRAE.zip",
+        "url": "https://climate.onebuilding.org/WMO_Region_2_Asia/IND_India/DL_Delhi/IND_DL_New.Delhi-Safdarjung.AP.421820_TMYx.2004-2018.zip",
         "priority": 2,
     },
     {
-        "url": "https://climate.onebuilding.org/WMO_Region_2_Asia/SGP_Singapore/SGP_Singapore.486980_IWEC.zip",
+        "url": "https://climate.onebuilding.org/WMO_Region_5_Southwest_Pacific/SGP_Singapore/SGP_SG_Singapore-Changi.Intl.AP.486980_TMYx.2004-2018.zip",
         "priority": 2,
     },
     # Australia
     {
-        "url": "https://climate.onebuilding.org/WMO_Region_5_Southwest_Pacific/AUS_Australia/NSW_New_South_Wales/AUS_NSW_Sydney.947670_IWEC.zip",
+        "url": "https://climate.onebuilding.org/WMO_Region_5_Southwest_Pacific/AUS_Australia/NSW_New_South_Wales/AUS_NSW_Sydney.Intl.AP.947670_TMYx.2004-2018.zip",
         "priority": 2,
     },
     {
-        "url": "https://climate.onebuilding.org/WMO_Region_5_Southwest_Pacific/AUS_Australia/VIC_Victoria/AUS_VIC_Melbourne.948660_IWEC.zip",
+        "url": "https://climate.onebuilding.org/WMO_Region_5_Southwest_Pacific/AUS_Australia/VIC_Victoria/AUS_VIC_Melbourne.Intl.AP.948660_TMYx.2004-2018.zip",
         "priority": 2,
     },
     # South America
     {
-        "url": "https://climate.onebuilding.org/WMO_Region_3_South_America/BRA_Brazil/SP_Sao_Paulo/BRA_SP_Sao.Paulo.837800_INMET.zip",
+        "url": "https://climate.onebuilding.org/WMO_Region_3_South_America/BRA_Brazil/SP_Sao_Paulo/BRA_SP_Sao.Paulo-Congonhas.AP.837800_TMYx.2004-2018.zip",
         "priority": 3,
     },
     {
-        "url": "https://climate.onebuilding.org/WMO_Region_3_South_America/ARG_Argentina/BA_Buenos_Aires/ARG_BA_Buenos.Aires-Ezeiza.AP.875760_IWEC.zip",
+        "url": "https://climate.onebuilding.org/WMO_Region_3_South_America/ARG_Argentina/BA_Buenos_Aires/ARG_BA_Ezeiza-Pistarini.Intl.AP.875760_TMYx.2004-2018.zip",
         "priority": 3,
     },
     # Middle East
     {
-        "url": "https://climate.onebuilding.org/WMO_Region_2_Asia/ARE_United_Arab_Emirates/DXB_Dubai/ARE_DXB_Dubai.Intl.AP.411940_TMYx.2004-2018.zip",
+        "url": "https://climate.onebuilding.org/WMO_Region_2_Asia/ARE_United_Arab_Emirates/ARE_DU_Dubai.Intl.AP.411940_TMYx.2004-2018.zip",
         "priority": 3,
     },
     # Africa
     {
-        "url": "https://climate.onebuilding.org/WMO_Region_1_Africa/ZAF_South_Africa/WC_Western_Cape/ZAF_WC_Cape.Town.Intl.AP.688160_IWEC.zip",
+        "url": "https://climate.onebuilding.org/WMO_Region_1_Africa/ZAF_South_Africa/WC_Western_Cape/ZAF_WC_Cape.Town.Intl.AP.688160_TMYx.2004-2018.zip",
         "priority": 3,
     },
 ]
