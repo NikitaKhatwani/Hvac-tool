@@ -414,3 +414,24 @@ When processing a new IDF model file with Jinja2 parameters:
 3. **Verify validation requirements** - Check `validation.py` for required Output:Variable statements and add any missing objects to the IDF
 4. **Update metadata** - Update `*_metadata.json` with zone mappings and default parameter values
 5. **Test with EnergyPlus** - Run a simulation to verify the template renders and executes correctly
+6. **Run template validation tests** - Run `uv run pytest tests/test_simulator/test_template_validation.py -v` to verify all parameters are correctly applied
+
+### After Modifying IDF Templates or Parameters
+
+**IMPORTANT**: After ANY changes to:
+- IDF template files (`apps/simulator/simulator/idf_templates/*.idf`)
+- Template metadata files (`*_metadata.json`)
+- `SpaceTypeParams` DTO (`libs/core/core/dto.py`)
+- `render_idf()` function (`apps/simulator/simulator/templating.py`)
+
+You MUST run the template validation tests:
+
+```bash
+uv run pytest tests/test_simulator/test_template_validation.py -v
+```
+
+These tests verify:
+1. All DTO parameters are declared in metadata (catches typos)
+2. All metadata parameters are used in templates (catches dead params)
+3. Values are applied to correct IDF objects (catches cross-space-type contamination)
+4. Templates render without Jinja errors
