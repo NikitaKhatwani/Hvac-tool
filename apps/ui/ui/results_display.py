@@ -751,44 +751,93 @@ def _render_timeseries(client: APIClient, run_id: str, selected_period: str | No
             cooling_loads = timeseries.get("cooling_loads", {})
 
             if heating_loads or cooling_loads:
+                # Toggle for load duration curve view
+                show_duration_curve = st.toggle(
+                    "Show as Load Duration Curve",
+                    value=False,
+                    key=f"duration_curve_{run_id}",
+                    help="Sort loads by magnitude (descending) instead of time",
+                )
+                st.caption("📊 Stacked area chart - values are cumulative")
+
                 col_load1, col_load2 = st.columns(2)
 
                 with col_load1:
                     if heating_loads:
-                        st.write("**Heating Loads Over Time**")
-                        heat_data: dict[str, Any] = {"Timestamp": parsed_timestamps}
+                        heat_data: dict[str, Any] = {}
                         for zone_name, loads in heating_loads.items():
                             # Convert W to kW
                             heat_data[zone_name] = [v / 1000 for v in loads]
 
                         heat_df = pd.DataFrame(heat_data)
-                        fig_heat = px.line(
+
+                        # Sort columns by variance (low variance at bottom)
+                        heat_cols = list(heat_df.columns)
+                        heat_variances = {col: heat_df[col].var() for col in heat_cols}
+                        sorted_heat_cols = sorted(heat_cols, key=lambda c: heat_variances[c])  # type: ignore[return-value]
+
+                        if show_duration_curve:
+                            # Sort each column independently (descending) for duration curve
+                            for col in heat_cols:
+                                heat_df[col] = heat_df[col].sort_values(ascending=False).values
+                            heat_df["Hours"] = range(1, len(heat_df) + 1)
+                            x_col = "Hours"
+                            title = "Heating Load Duration Curve"
+                            x_label = "Hours"
+                        else:
+                            heat_df["Timestamp"] = parsed_timestamps
+                            x_col = "Timestamp"
+                            title = "Heating Loads by Zone"
+                            x_label = "Time"
+
+                        fig_heat = px.area(
                             heat_df,
-                            x="Timestamp",
-                            y=[col for col in heat_df.columns if col != "Timestamp"],
-                            title="Heating Loads by Zone",
-                            labels={"value": "Load (kW)", "variable": "Zone"},
+                            x=x_col,
+                            y=sorted_heat_cols,
+                            title=title,
+                            labels={"value": "Load (kW)", "variable": "Zone", x_col: x_label},
                         )
-                        _configure_timeseries_xaxis(fig_heat)
+                        if not show_duration_curve:
+                            _configure_timeseries_xaxis(fig_heat)
                         st.plotly_chart(fig_heat, use_container_width=True)
 
                 with col_load2:
                     if cooling_loads:
-                        st.write("**Cooling Loads Over Time**")
-                        cool_data: dict[str, Any] = {"Timestamp": parsed_timestamps}
+                        cool_data: dict[str, Any] = {}
                         for zone_name, loads in cooling_loads.items():
                             # Convert W to kW
                             cool_data[zone_name] = [v / 1000 for v in loads]
 
                         cool_df = pd.DataFrame(cool_data)
-                        fig_cool = px.line(
+
+                        # Sort columns by variance (low variance at bottom)
+                        cool_cols = list(cool_df.columns)
+                        cool_variances = {col: cool_df[col].var() for col in cool_cols}
+                        sorted_cool_cols = sorted(cool_cols, key=lambda c: cool_variances[c])  # type: ignore[return-value]
+
+                        if show_duration_curve:
+                            # Sort each column independently (descending) for duration curve
+                            for col in cool_cols:
+                                cool_df[col] = cool_df[col].sort_values(ascending=False).values
+                            cool_df["Hours"] = range(1, len(cool_df) + 1)
+                            x_col = "Hours"
+                            title = "Cooling Load Duration Curve"
+                            x_label = "Hours"
+                        else:
+                            cool_df["Timestamp"] = parsed_timestamps
+                            x_col = "Timestamp"
+                            title = "Cooling Loads by Zone"
+                            x_label = "Time"
+
+                        fig_cool = px.area(
                             cool_df,
-                            x="Timestamp",
-                            y=[col for col in cool_df.columns if col != "Timestamp"],
-                            title="Cooling Loads by Zone",
-                            labels={"value": "Load (kW)", "variable": "Zone"},
+                            x=x_col,
+                            y=sorted_cool_cols,
+                            title=title,
+                            labels={"value": "Load (kW)", "variable": "Zone", x_col: x_label},
                         )
-                        _configure_timeseries_xaxis(fig_cool)
+                        if not show_duration_curve:
+                            _configure_timeseries_xaxis(fig_cool)
                         st.plotly_chart(fig_cool, use_container_width=True)
 
         else:
