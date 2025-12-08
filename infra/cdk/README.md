@@ -84,6 +84,7 @@ uv run cdk deploy
    ```bash
    # Using SSM (no SSH key needed)
    aws ssm start-session --target <instance-id>
+   sudo su - ec2-user
 
    # Or SSH (if you have a key pair)
    ssh ec2-user@<elastic-ip>
