@@ -700,22 +700,31 @@ def _render_timeseries(client: APIClient, run_id: str, selected_period: str | No
             # Parse timestamps to proper datetime objects for Plotly
             parsed_timestamps = _parse_timestamps(timeseries["timestamps"])
 
-            # Energy consumption chart
-            st.write("**Hourly Energy Consumption**")
-            energy_df = pd.DataFrame(
-                {
-                    "Timestamp": parsed_timestamps,
-                    "Energy (kWh)": timeseries.get("energy_consumption", []),
-                }
-            )
-            fig_energy = px.line(
-                energy_df,
-                x="Timestamp",
-                y="Energy (kWh)",
-                title="Hourly Energy Consumption",
-            )
-            _configure_timeseries_xaxis(fig_energy)
-            st.plotly_chart(fig_energy, use_container_width=True)
+            # Energy consumption by fuel chart (hidden in simplified mode)
+            if not settings.ui_simplified_mode:
+                energy_by_fuel = timeseries.get("energy_by_fuel", {})
+                if energy_by_fuel:
+                    st.caption("📊 Stacked area chart - values are cumulative")
+                    energy_data: dict[str, Any] = {"Timestamp": parsed_timestamps}
+                    for fuel_type, values in energy_by_fuel.items():
+                        energy_data[fuel_type] = values
+
+                    energy_df = pd.DataFrame(energy_data)
+
+                    # Sort columns by variance (low variance at bottom, high at top)
+                    fuel_cols = [col for col in energy_df.columns if col != "Timestamp"]
+                    variances = {col: energy_df[col].var() for col in fuel_cols}
+                    sorted_fuel_cols = sorted(fuel_cols, key=lambda c: variances[c])  # type: ignore[return-value]
+
+                    fig_energy = px.area(
+                        energy_df,
+                        x="Timestamp",
+                        y=sorted_fuel_cols,
+                        title="Hourly Energy Consumption by Fuel",
+                        labels={"value": "Energy (kWh)", "variable": "Fuel Type"},
+                    )
+                    _configure_timeseries_xaxis(fig_energy)
+                    st.plotly_chart(fig_energy, use_container_width=True)
 
             # Zone temperatures (hidden in simplified mode)
             if not settings.ui_simplified_mode:

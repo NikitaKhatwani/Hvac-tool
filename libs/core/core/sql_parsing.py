@@ -97,7 +97,9 @@ def parse_timeseries_from_sql(sql_path: Path, run_period_name: str | None = None
         dict_df = pd.read_sql_query(dict_query, conn)
 
         # Filter for variables of interest
-        energy_vars = dict_df[dict_df["Name"].str.contains("Electricity", case=False, na=False)]
+        # Look for facility-level energy meters by fuel type (Name ends with :Facility)
+        # These are from Output:Meter objects like "Electricity:Facility"
+        facility_energy_meters = dict_df[dict_df["Name"].str.endswith(":Facility", na=False)]
         temp_vars = dict_df[
             dict_df["Name"].str.contains("Zone Mean Air Temperature", case=False, na=False)
         ]
@@ -120,15 +122,18 @@ def parse_timeseries_from_sql(sql_path: Path, run_period_name: str | None = None
 
         timeseries_data: dict[str, Any] = {
             "timestamps": [],
-            "energy_consumption": [],
+            "energy_by_fuel": {},  # Dict of fuel_type -> values (e.g., "Electricity" -> [...])
             "zone_temperatures": {},
             "heating_loads": {},
             "cooling_loads": {},
         }
 
-        # Extract energy consumption timeseries
-        if not energy_vars.empty:
-            energy_idx = int(energy_vars["ReportDataDictionaryIndex"].iloc[0])
+        # Extract facility energy consumption by fuel type
+        for _, var in facility_energy_meters.iterrows():
+            meter_name = str(var["Name"])  # e.g., "Electricity:Facility"
+            fuel_type = meter_name.split(":")[0]  # Extract fuel type (e.g., "Electricity")
+            var_idx = int(var["ReportDataDictionaryIndex"])
+
             # Join with Time table to get proper timestamps (parameterized)
             energy_query = """
             SELECT
@@ -145,9 +150,15 @@ def parse_timeseries_from_sql(sql_path: Path, run_period_name: str | None = None
             ORDER BY
                 rd.TimeIndex
             """
-            energy_df = pd.read_sql_query(energy_query, conn, params=(energy_idx, env_period_idx))
-            timeseries_data["timestamps"] = energy_df["Timestamp"].tolist()
-            timeseries_data["energy_consumption"] = energy_df["Value"].tolist()
+            energy_df = pd.read_sql_query(energy_query, conn, params=(var_idx, env_period_idx))
+
+            # Use first fuel type's timestamps as the master timestamp list
+            if not timeseries_data["timestamps"] and not energy_df.empty:
+                timeseries_data["timestamps"] = energy_df["Timestamp"].tolist()
+
+            # Convert J to kWh (EnergyPlus reports in Joules)
+            values_kwh = [v / 3_600_000 for v in energy_df["Value"].tolist()]
+            timeseries_data["energy_by_fuel"][fuel_type] = values_kwh
 
         # Extract zone temperatures (parameterized)
         for _, var in temp_vars.iterrows():
@@ -216,7 +227,7 @@ def parse_timeseries_from_sql(sql_path: Path, run_period_name: str | None = None
 
         logger.info(
             "timeseries_parsed",
-            energy_points=len(timeseries_data["energy_consumption"]),
+            fuel_types=list(timeseries_data["energy_by_fuel"].keys()),
             zones=len(timeseries_data["zone_temperatures"]),
         )
 
