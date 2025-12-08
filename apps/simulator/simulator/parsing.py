@@ -889,12 +889,15 @@ def extract_overall_metrics(conn: sqlite3.Connection) -> dict[str, dict[str, Any
                 metrics["total_site_energy_kwh_yr"] = 0.0
 
             # Query 3: Get EUI (MJ/m²) and convert to kWh/m²/yr
+            # Use Site and Source Energy table for total site EUI (all fuel types)
+            # The 'Utility Use Per Total Floor Area' table only returns electricity EUI
             eui_query = """
             SELECT Value
             FROM TabularDataWithStrings
             WHERE ReportName = 'AnnualBuildingUtilityPerformanceSummary'
-                AND TableName = 'Utility Use Per Total Floor Area'
-                AND RowName = 'Total'
+                AND TableName = 'Site and Source Energy'
+                AND RowName = 'Total Site Energy'
+                AND ColumnName = 'Energy Per Total Building Area'
             LIMIT 1
             """
             eui_result = pd.read_sql_query(eui_query, conn)
