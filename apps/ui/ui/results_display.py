@@ -125,12 +125,15 @@ def render_results(
             )
 
             # Format numeric columns and replace NaN with "-"
-            display_df = zone_df.copy()
+            # Drop coincident columns and building row from display (chart still uses zone_df)
+            display_df = zone_df.drop(
+                columns=["Coincident Peak Heat (kW)", "Coincident Peak Cool (kW)"]
+            ).copy()
+            display_df = display_df[display_df["Type"] != "building"]
+            display_df = display_df.sort_values(["Type", "Zone"])
             numeric_cols = [
                 "Design Peak Heat (kW)",
-                "Coincident Peak Heat (kW)",
                 "Design Peak Cool (kW)",
-                "Coincident Peak Cool (kW)",
             ]
 
             def format_value(x: float) -> str:
