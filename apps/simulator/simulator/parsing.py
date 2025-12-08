@@ -343,19 +343,20 @@ def calculate_monthly_eflh(
         env_period_idx = int(env_df["EnvironmentPeriodIndex"].iloc[0])
 
         # Query heating and cooling variable indices (parameterized)
+        # Use specific Rate variables (in Watts), not Energy variables (in Joules)
         if zone_name:
             heating_vars_query = """
             SELECT ReportDataDictionaryIndex, KeyValue
             FROM ReportDataDictionary
             WHERE ReportingFrequency = 'Hourly'
-                AND (Name LIKE '%Heating%Rate%' OR Name LIKE '%Heating%Energy%')
+                AND Name = 'Zone Air System Sensible Heating Rate'
                 AND KeyValue = ?
             """
             cooling_vars_query = """
             SELECT ReportDataDictionaryIndex, KeyValue
             FROM ReportDataDictionary
             WHERE ReportingFrequency = 'Hourly'
-                AND (Name LIKE '%Cooling%Rate%' OR Name LIKE '%Cooling%Energy%')
+                AND Name = 'Zone Air System Sensible Cooling Rate'
                 AND KeyValue = ?
             """
             heating_vars = pd.read_sql_query(heating_vars_query, conn, params=(zone_name,))
@@ -365,13 +366,13 @@ def calculate_monthly_eflh(
             SELECT ReportDataDictionaryIndex, KeyValue
             FROM ReportDataDictionary
             WHERE ReportingFrequency = 'Hourly'
-                AND (Name LIKE '%Heating%Rate%' OR Name LIKE '%Heating%Energy%')
+                AND Name = 'Zone Air System Sensible Heating Rate'
             """
             cooling_vars_query = """
             SELECT ReportDataDictionaryIndex, KeyValue
             FROM ReportDataDictionary
             WHERE ReportingFrequency = 'Hourly'
-                AND (Name LIKE '%Cooling%Rate%' OR Name LIKE '%Cooling%Energy%')
+                AND Name = 'Zone Air System Sensible Cooling Rate'
             """
             heating_vars = pd.read_sql_query(heating_vars_query, conn)
             cooling_vars = pd.read_sql_query(cooling_vars_query, conn)
@@ -562,19 +563,20 @@ def calculate_temperature_bins(
         temp_var_idx = int(temp_var_df["ReportDataDictionaryIndex"].iloc[0])
 
         # Get heating and cooling variable indices (parameterized)
+        # Use specific Rate variables (in Watts), not Energy variables (in Joules)
         if zone_name:
             heating_vars_query = """
             SELECT ReportDataDictionaryIndex
             FROM ReportDataDictionary
             WHERE ReportingFrequency = 'Hourly'
-                AND (Name LIKE '%Heating%Rate%' OR Name LIKE '%Heating%Energy%')
+                AND Name = 'Zone Air System Sensible Heating Rate'
                 AND KeyValue = ?
             """
             cooling_vars_query = """
             SELECT ReportDataDictionaryIndex
             FROM ReportDataDictionary
             WHERE ReportingFrequency = 'Hourly'
-                AND (Name LIKE '%Cooling%Rate%' OR Name LIKE '%Cooling%Energy%')
+                AND Name = 'Zone Air System Sensible Cooling Rate'
                 AND KeyValue = ?
             """
             heating_vars = pd.read_sql_query(heating_vars_query, conn, params=(zone_name,))
@@ -584,13 +586,13 @@ def calculate_temperature_bins(
             SELECT ReportDataDictionaryIndex
             FROM ReportDataDictionary
             WHERE ReportingFrequency = 'Hourly'
-                AND (Name LIKE '%Heating%Rate%' OR Name LIKE '%Heating%Energy%')
+                AND Name = 'Zone Air System Sensible Heating Rate'
             """
             cooling_vars_query = """
             SELECT ReportDataDictionaryIndex
             FROM ReportDataDictionary
             WHERE ReportingFrequency = 'Hourly'
-                AND (Name LIKE '%Cooling%Rate%' OR Name LIKE '%Cooling%Energy%')
+                AND Name = 'Zone Air System Sensible Cooling Rate'
             """
             heating_vars = pd.read_sql_query(heating_vars_query, conn)
             cooling_vars = pd.read_sql_query(cooling_vars_query, conn)
