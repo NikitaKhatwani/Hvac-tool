@@ -14,6 +14,52 @@ from ui.client import APIClient
 settings = get_settings()
 
 
+# =============================================================================
+# Cached API calls - reduce network round-trips on page reruns
+# =============================================================================
+
+
+@st.cache_data(ttl=60, show_spinner=False)
+def _cached_get_zone_results(_base_url: str, run_id: str) -> list[dict[str, Any]]:
+    """Cached zone results fetch. TTL=60s for completed runs."""
+    from ui.client import APIClient
+
+    client = APIClient(base_url=_base_url)
+    return client.get_zone_results(run_id)
+
+
+@st.cache_data(ttl=60, show_spinner=False)
+def _cached_get_timeseries(
+    _base_url: str, run_id: str, run_period_name: str | None
+) -> dict[str, Any]:
+    """Cached timeseries fetch. TTL=60s - this is the largest payload."""
+    from ui.client import APIClient
+
+    client = APIClient(base_url=_base_url)
+    return client.get_timeseries(run_id, run_period_name)
+
+
+@st.cache_data(ttl=60, show_spinner=False)
+def _cached_list_artifacts(_base_url: str, run_id: str) -> list[dict[str, Any]]:
+    """Cached artifacts list. TTL=60s for completed runs."""
+    from ui.client import APIClient
+
+    client = APIClient(base_url=_base_url)
+    return client.list_artifacts(run_id)
+
+
+@st.cache_data(ttl=300, show_spinner=False)
+def _cached_get_weather_file(_base_url: str, weather_id: str) -> dict[str, Any] | None:
+    """Cached weather file metadata. TTL=5min - rarely changes."""
+    from ui.client import APIClient
+
+    client = APIClient(base_url=_base_url)
+    try:
+        return client.get_weather_file(weather_id)
+    except Exception:
+        return None
+
+
 def render_results(
     run: dict[str, Any],
     client: APIClient,
@@ -79,7 +125,7 @@ def render_results(
 
     # Zone performance
     try:
-        all_zones = client.get_zone_results(run_id)
+        all_zones = _cached_get_zone_results(client.base_url, run_id)
 
         # If selected_period is None, try to infer it from zone results
         if selected_period is None and all_zones:
@@ -395,12 +441,9 @@ def _render_calculator_export(
     params = run.get("params", {})
     weather_file_id = params.get("weather_file_id")
     if weather_file_id:
-        try:
-            weather_info = client.get_weather_file(weather_file_id)
-            if weather_info and weather_info.get("city"):
-                default_location = weather_info["city"]
-        except Exception:  # noqa: S110 - intentional fallback to empty default
-            pass
+        weather_info = _cached_get_weather_file(client.base_url, weather_file_id)
+        if weather_info and weather_info.get("city"):
+            default_location = weather_info["city"]
 
     # Input fields for export configuration
     col1, col2 = st.columns(2)
@@ -638,7 +681,8 @@ def _sort_bin_key(label: str) -> float:
         return 0.0
 
 
-def _parse_timestamps(timestamps: list[str]) -> pd.DatetimeIndex:
+@st.cache_data(show_spinner=False)
+def _parse_timestamps(timestamps: tuple[str, ...]) -> pd.DatetimeIndex:
     """Convert EnergyPlus timestamp strings to proper datetime objects.
 
     EnergyPlus timestamps are formatted as "M-D H:00" (e.g., "1-15 14:00").
@@ -646,9 +690,11 @@ def _parse_timestamps(timestamps: list[str]) -> pd.DatetimeIndex:
 
     Uses vectorized pandas operations for performance with 8760 hourly data points.
     Reference year 2023 (non-leap year) matches EnergyPlus standard 365-day year.
+
+    Note: Takes tuple (hashable) instead of list for Streamlit cache compatibility.
     """
     # Create DataFrame for vectorized string operations
-    df = pd.DataFrame({"raw": timestamps})
+    df = pd.DataFrame({"raw": list(timestamps)})
 
     # Split "M-D H:00" into components
     split = df["raw"].str.split(r"[- :]", expand=True, regex=True)
@@ -697,11 +743,11 @@ def _render_timeseries(client: APIClient, run_id: str, selected_period: str | No
 
     try:
         with st.spinner("Loading timeseries data..."):
-            timeseries = client.get_timeseries(run_id, run_period_name=selected_period or None)
+            timeseries = _cached_get_timeseries(client.base_url, run_id, selected_period or None)
 
         if timeseries and timeseries.get("timestamps"):
             # Parse timestamps to proper datetime objects for Plotly
-            parsed_timestamps = _parse_timestamps(timeseries["timestamps"])
+            parsed_timestamps = _parse_timestamps(tuple(timeseries["timestamps"]))
 
             # Energy consumption by fuel chart (hidden in simplified mode)
             if not settings.ui_simplified_mode:
@@ -858,7 +904,7 @@ def _render_artifacts(client: APIClient, run_id: str) -> None:
     st.subheader("📦 Available Artifacts")
 
     try:
-        artifacts = client.list_artifacts(run_id)
+        artifacts = _cached_list_artifacts(client.base_url, run_id)
         artifact_cache = st.session_state.setdefault("artifact_cache", {})
 
         # Apply simplified mode: only show IDF artifacts
