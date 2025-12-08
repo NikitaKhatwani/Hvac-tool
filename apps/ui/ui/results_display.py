@@ -748,7 +748,8 @@ def _render_timeseries(client: APIClient, run_id: str, selected_period: str | No
                         st.write("**Heating Loads Over Time**")
                         heat_data: dict[str, Any] = {"Timestamp": parsed_timestamps}
                         for zone_name, loads in heating_loads.items():
-                            heat_data[zone_name] = loads
+                            # Convert W to kW
+                            heat_data[zone_name] = [v / 1000 for v in loads]
 
                         heat_df = pd.DataFrame(heat_data)
                         fig_heat = px.line(
@@ -756,7 +757,7 @@ def _render_timeseries(client: APIClient, run_id: str, selected_period: str | No
                             x="Timestamp",
                             y=[col for col in heat_df.columns if col != "Timestamp"],
                             title="Heating Loads by Zone",
-                            labels={"value": "Load (W)", "variable": "Zone"},
+                            labels={"value": "Load (kW)", "variable": "Zone"},
                         )
                         _configure_timeseries_xaxis(fig_heat)
                         st.plotly_chart(fig_heat, use_container_width=True)
@@ -766,7 +767,8 @@ def _render_timeseries(client: APIClient, run_id: str, selected_period: str | No
                         st.write("**Cooling Loads Over Time**")
                         cool_data: dict[str, Any] = {"Timestamp": parsed_timestamps}
                         for zone_name, loads in cooling_loads.items():
-                            cool_data[zone_name] = loads
+                            # Convert W to kW
+                            cool_data[zone_name] = [v / 1000 for v in loads]
 
                         cool_df = pd.DataFrame(cool_data)
                         fig_cool = px.line(
@@ -774,7 +776,7 @@ def _render_timeseries(client: APIClient, run_id: str, selected_period: str | No
                             x="Timestamp",
                             y=[col for col in cool_df.columns if col != "Timestamp"],
                             title="Cooling Loads by Zone",
-                            labels={"value": "Load (W)", "variable": "Zone"},
+                            labels={"value": "Load (kW)", "variable": "Zone"},
                         )
                         _configure_timeseries_xaxis(fig_cool)
                         st.plotly_chart(fig_cool, use_container_width=True)
