@@ -3,12 +3,12 @@
   "description": "Amazon Last Mile Delivery Station - Multi-zone warehouse and office facility",
   "space_types": ["Office", "Warehouse"],
   "zone_space_type_mapping": {
-    "Office_1_ecac3430": "Office",
-    "Office_2_add0b8ec": "Office",
-    "Warehouse_core_e1ad2378": "Warehouse",
-    "Warehouse_peri_1_7f46a520": "Warehouse",
-    "Warehouse_peri_2_d1739877": "Warehouse",
-    "Warehouse_peri_3_55a787e7": "Warehouse"
+    "Office_1": "Office",
+    "Office_2": "Office",
+    "Warehouse_core": "Warehouse",
+    "Warehouse_peri_1": "Warehouse",
+    "Warehouse_peri_2": "Warehouse",
+    "Warehouse_peri_3": "Warehouse"
   },
   "default_params": {
     "Office": {
