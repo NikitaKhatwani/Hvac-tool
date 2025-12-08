@@ -622,6 +622,58 @@ def _sort_bin_key(label: str) -> float:
         return 0.0
 
 
+def _parse_timestamps(timestamps: list[str]) -> pd.DatetimeIndex:
+    """Convert EnergyPlus timestamp strings to proper datetime objects.
+
+    EnergyPlus timestamps are formatted as "M-D H:00" (e.g., "1-15 14:00").
+    EnergyPlus uses hours 1-24 (not 0-23), where hour 24 = midnight of next day.
+
+    Uses vectorized pandas operations for performance with 8760 hourly data points.
+    Reference year 2023 (non-leap year) matches EnergyPlus standard 365-day year.
+    """
+    # Create DataFrame for vectorized string operations
+    df = pd.DataFrame({"raw": timestamps})
+
+    # Split "M-D H:00" into components
+    split = df["raw"].str.split(r"[- :]", expand=True, regex=True)
+    df["month"] = pd.to_numeric(split[0], errors="coerce").fillna(1).astype(int)
+    df["day"] = pd.to_numeric(split[1], errors="coerce").fillna(1).astype(int)
+    # E+ uses hours 1-24, convert to 0-23 by subtracting 1
+    df["hour"] = pd.to_numeric(split[2], errors="coerce").fillna(1).astype(int) - 1
+
+    # Build base dates (at hour 0) then add hours via timedelta
+    # This handles hour 24 (now 23) correctly without overflow
+    base_dates = pd.to_datetime(
+        {"year": 2023, "month": df["month"], "day": df["day"]}, errors="coerce"
+    )
+    return pd.DatetimeIndex(base_dates + pd.to_timedelta(df["hour"], unit="h"))
+
+
+def _configure_timeseries_xaxis(fig: go.Figure) -> None:
+    """Configure x-axis for timeseries charts with adaptive tick formatting.
+
+    Uses Plotly's tickformatstops to show different tick formats based on zoom level:
+    - Full year (8760 hours): Show months only (e.g., "Jan", "Feb")
+    - Medium zoom (weeks-months): Show month and day (e.g., "Jan 15")
+    - Zoomed in (days): Show date and hour (e.g., "Jan 15 14:00")
+    """
+    fig.update_xaxes(
+        tickformatstops=[
+            # When zoomed out (> ~2 months visible), show only month
+            {"dtickrange": [86400000 * 60, None], "value": "%b"},
+            # When showing ~1 week to ~2 months, show month + day
+            {"dtickrange": [86400000 * 7, 86400000 * 60], "value": "%b %d"},
+            # When showing ~1 day to ~1 week, show month + day
+            {"dtickrange": [86400000, 86400000 * 7], "value": "%b %d"},
+            # When showing < 1 day, show date + hour
+            {"dtickrange": [3600000, 86400000], "value": "%b %d %H:%M"},
+            # When showing < 1 hour, show full time
+            {"dtickrange": [None, 3600000], "value": "%b %d %H:%M"},
+        ],
+        tickangle=0,  # Horizontal labels work better with adaptive formatting
+    )
+
+
 def _render_timeseries(client: APIClient, run_id: str, selected_period: str | None) -> None:
     """Render timeseries charts."""
     period_label = selected_period or "All Periods"
@@ -632,11 +684,14 @@ def _render_timeseries(client: APIClient, run_id: str, selected_period: str | No
             timeseries = client.get_timeseries(run_id, run_period_name=selected_period or None)
 
         if timeseries and timeseries.get("timestamps"):
+            # Parse timestamps to proper datetime objects for Plotly
+            parsed_timestamps = _parse_timestamps(timeseries["timestamps"])
+
             # Energy consumption chart
             st.write("**Hourly Energy Consumption**")
             energy_df = pd.DataFrame(
                 {
-                    "Timestamp": timeseries.get("timestamps", []),
+                    "Timestamp": parsed_timestamps,
                     "Energy (kWh)": timeseries.get("energy_consumption", []),
                 }
             )
@@ -646,14 +701,14 @@ def _render_timeseries(client: APIClient, run_id: str, selected_period: str | No
                 y="Energy (kWh)",
                 title="Hourly Energy Consumption",
             )
-            fig_energy.update_xaxes(tickangle=45)
+            _configure_timeseries_xaxis(fig_energy)
             st.plotly_chart(fig_energy, use_container_width=True)
 
             # Zone temperatures
             zone_temps = timeseries.get("zone_temperatures", {})
             if zone_temps:
                 st.write("**Zone Temperatures Over Time**")
-                temp_data: dict[str, Any] = {"Timestamp": timeseries["timestamps"]}
+                temp_data: dict[str, Any] = {"Timestamp": parsed_timestamps}
                 for zone_name, temps in zone_temps.items():
                     temp_data[zone_name] = temps
 
@@ -665,7 +720,7 @@ def _render_timeseries(client: APIClient, run_id: str, selected_period: str | No
                     title="Zone Air Temperatures",
                     labels={"value": "Temperature (°C)", "variable": "Zone"},
                 )
-                fig_temp.update_xaxes(tickangle=45)
+                _configure_timeseries_xaxis(fig_temp)
                 st.plotly_chart(fig_temp, use_container_width=True)
 
             # Heating and cooling loads
@@ -678,7 +733,7 @@ def _render_timeseries(client: APIClient, run_id: str, selected_period: str | No
                 with col_load1:
                     if heating_loads:
                         st.write("**Heating Loads Over Time**")
-                        heat_data: dict[str, Any] = {"Timestamp": timeseries["timestamps"]}
+                        heat_data: dict[str, Any] = {"Timestamp": parsed_timestamps}
                         for zone_name, loads in heating_loads.items():
                             heat_data[zone_name] = loads
 
@@ -690,13 +745,13 @@ def _render_timeseries(client: APIClient, run_id: str, selected_period: str | No
                             title="Heating Loads by Zone",
                             labels={"value": "Load (W)", "variable": "Zone"},
                         )
-                        fig_heat.update_xaxes(tickangle=45)
+                        _configure_timeseries_xaxis(fig_heat)
                         st.plotly_chart(fig_heat, use_container_width=True)
 
                 with col_load2:
                     if cooling_loads:
                         st.write("**Cooling Loads Over Time**")
-                        cool_data: dict[str, Any] = {"Timestamp": timeseries["timestamps"]}
+                        cool_data: dict[str, Any] = {"Timestamp": parsed_timestamps}
                         for zone_name, loads in cooling_loads.items():
                             cool_data[zone_name] = loads
 
@@ -708,7 +763,7 @@ def _render_timeseries(client: APIClient, run_id: str, selected_period: str | No
                             title="Cooling Loads by Zone",
                             labels={"value": "Load (W)", "variable": "Zone"},
                         )
-                        fig_cool.update_xaxes(tickangle=45)
+                        _configure_timeseries_xaxis(fig_cool)
                         st.plotly_chart(fig_cool, use_container_width=True)
 
         else:
