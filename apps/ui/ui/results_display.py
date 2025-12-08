@@ -119,7 +119,6 @@ def render_results(
                             else z.get("design_peak_cool_w", 0) / 1000
                         ),
                         "Coincident Peak Cool (kW)": z.get("coincident_peak_cool_w", 0) / 1000,
-                        "EUI (kWh/m²/yr)": z.get("eui_kwh_per_m2_per_year", 0),
                     }
                     for z in zones
                 ]
@@ -132,7 +131,6 @@ def render_results(
                 "Coincident Peak Heat (kW)",
                 "Design Peak Cool (kW)",
                 "Coincident Peak Cool (kW)",
-                "EUI (kWh/m²/yr)",
             ]
 
             def format_value(x: float) -> str:
@@ -143,63 +141,49 @@ def render_results(
             st.dataframe(display_df, use_container_width=True)
 
             # Peak loads chart - Design vs Coincident
-            col_chart1, col_chart2 = st.columns(2)
-
-            with col_chart1:
-                st.write("**Peak Loads: Design vs Coincident**")
-                st.caption("Design = Equipment sizing | Coincident = Actual concurrent")
-                fig_peaks = go.Figure()
-                fig_peaks.add_trace(
-                    go.Bar(
-                        name="Design Heat",
-                        x=zone_df["Zone"],
-                        y=zone_df["Design Peak Heat (kW)"],
-                        marker_color="darkred",
-                    )
+            st.write("**Peak Loads: Design vs Coincident**")
+            st.caption("Design = Equipment sizing | Coincident = Actual concurrent")
+            fig_peaks = go.Figure()
+            fig_peaks.add_trace(
+                go.Bar(
+                    name="Design Heat",
+                    x=zone_df["Zone"],
+                    y=zone_df["Design Peak Heat (kW)"],
+                    marker_color="darkred",
                 )
-                fig_peaks.add_trace(
-                    go.Bar(
-                        name="Coincident Heat",
-                        x=zone_df["Zone"],
-                        y=zone_df["Coincident Peak Heat (kW)"],
-                        marker_color="indianred",
-                    )
+            )
+            fig_peaks.add_trace(
+                go.Bar(
+                    name="Coincident Heat",
+                    x=zone_df["Zone"],
+                    y=zone_df["Coincident Peak Heat (kW)"],
+                    marker_color="indianred",
                 )
-                fig_peaks.add_trace(
-                    go.Bar(
-                        name="Design Cool",
-                        x=zone_df["Zone"],
-                        y=zone_df["Design Peak Cool (kW)"],
-                        marker_color="darkblue",
-                    )
+            )
+            fig_peaks.add_trace(
+                go.Bar(
+                    name="Design Cool",
+                    x=zone_df["Zone"],
+                    y=zone_df["Design Peak Cool (kW)"],
+                    marker_color="darkblue",
                 )
-                fig_peaks.add_trace(
-                    go.Bar(
-                        name="Coincident Cool",
-                        x=zone_df["Zone"],
-                        y=zone_df["Coincident Peak Cool (kW)"],
-                        marker_color="lightblue",
-                    )
+            )
+            fig_peaks.add_trace(
+                go.Bar(
+                    name="Coincident Cool",
+                    x=zone_df["Zone"],
+                    y=zone_df["Coincident Peak Cool (kW)"],
+                    marker_color="lightblue",
                 )
-                fig_peaks.update_layout(
-                    barmode="group",
-                    yaxis_title="Peak Load (kW)",
-                    xaxis_title="Zone",
-                    height=350,
-                    showlegend=True,
-                )
-                st.plotly_chart(fig_peaks, use_container_width=True)
-
-            with col_chart2:
-                st.write("**Energy Use Intensity by Zone**")
-                fig_eui = px.bar(
-                    zone_df,
-                    x="Zone",
-                    y="EUI (kWh/m²/yr)",
-                    color="Type",
-                    height=350,
-                )
-                st.plotly_chart(fig_eui, use_container_width=True)
+            )
+            fig_peaks.update_layout(
+                barmode="group",
+                yaxis_title="Peak Load (kW)",
+                xaxis_title="Zone",
+                height=350,
+                showlegend=True,
+            )
+            st.plotly_chart(fig_peaks, use_container_width=True)
 
             # Monthly EFLH visualization
             st.subheader("📅 Monthly Equivalent Full-Load Hours (EFLH)")
