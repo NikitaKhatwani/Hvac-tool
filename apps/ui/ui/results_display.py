@@ -717,24 +717,25 @@ def _render_timeseries(client: APIClient, run_id: str, selected_period: str | No
             _configure_timeseries_xaxis(fig_energy)
             st.plotly_chart(fig_energy, use_container_width=True)
 
-            # Zone temperatures
-            zone_temps = timeseries.get("zone_temperatures", {})
-            if zone_temps:
-                st.write("**Zone Temperatures Over Time**")
-                temp_data: dict[str, Any] = {"Timestamp": parsed_timestamps}
-                for zone_name, temps in zone_temps.items():
-                    temp_data[zone_name] = temps
+            # Zone temperatures (hidden in simplified mode)
+            if not settings.ui_simplified_mode:
+                zone_temps = timeseries.get("zone_temperatures", {})
+                if zone_temps:
+                    st.write("**Zone Temperatures Over Time**")
+                    temp_data: dict[str, Any] = {"Timestamp": parsed_timestamps}
+                    for zone_name, temps in zone_temps.items():
+                        temp_data[zone_name] = temps
 
-                temp_df = pd.DataFrame(temp_data)
-                fig_temp = px.line(
-                    temp_df,
-                    x="Timestamp",
-                    y=[col for col in temp_df.columns if col != "Timestamp"],
-                    title="Zone Air Temperatures",
-                    labels={"value": "Temperature (°C)", "variable": "Zone"},
-                )
-                _configure_timeseries_xaxis(fig_temp)
-                st.plotly_chart(fig_temp, use_container_width=True)
+                    temp_df = pd.DataFrame(temp_data)
+                    fig_temp = px.line(
+                        temp_df,
+                        x="Timestamp",
+                        y=[col for col in temp_df.columns if col != "Timestamp"],
+                        title="Zone Air Temperatures",
+                        labels={"value": "Temperature (°C)", "variable": "Zone"},
+                    )
+                    _configure_timeseries_xaxis(fig_temp)
+                    st.plotly_chart(fig_temp, use_container_width=True)
 
             # Heating and cooling loads
             heating_loads = timeseries.get("heating_loads", {})
