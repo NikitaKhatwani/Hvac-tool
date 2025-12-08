@@ -81,7 +81,7 @@ def render_space_type_params(
     with col3:
         lighting_power = st.slider(
             "Lighting Power Density (W/m\u00b2)",
-            min_value=5.0,
+            min_value=1.0,
             max_value=20.0,
             value=d.get("lighting_power_density_w_per_m2", 10.0),
             step=0.5,
@@ -92,7 +92,7 @@ def render_space_type_params(
     with col4:
         equipment_power = st.slider(
             "Equipment Power Density (W/m\u00b2)",
-            min_value=5.0,
+            min_value=1.0,
             max_value=30.0,
             value=d.get("equipment_power_density_w_per_m2", 10.0),
             step=1.0,
@@ -118,10 +118,10 @@ def render_space_type_params(
     with col6:
         ventilation_rate = st.slider(
             "Ventilation Rate (m\u00b3/s\u00b7m\u00b2)",
-            min_value=0.001,
+            min_value=0.0001,
             max_value=0.01,
             value=d.get("ventilation_rate_m3_per_s_per_m2", 0.003),
-            step=0.0005,
+            step=0.0001,
             format="%.4f",
             help="Outdoor air ventilation per unit floor area",
             key=f"{key_prefix}_ventilation",
@@ -270,9 +270,9 @@ def render_simulation_parameters(client: APIClient) -> dict[str, Any] | None:
     with col_weather2:
         if not settings.ui_simplified_mode:
             st.markdown("**Quick Actions**")
-            if st.form_submit_button("\ud83c\udf26\ufe0f Browse Weather Files", type="secondary"):
+            if st.form_submit_button("Browse Weather Files", type="secondary"):
                 st.info(
-                    "\ud83d\udca1 Use the 'Weather Files' page in the sidebar to browse and select weather files."
+                    "Use the 'Weather Files' page in the sidebar to browse and select weather files."
                 )
 
     # Design Day Selection
