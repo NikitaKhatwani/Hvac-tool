@@ -248,10 +248,15 @@ def get_run_artifact_dir(run_id: UUID | str) -> Path:
 
 @retry(stop=stop_after_attempt(3), wait=wait_exponential(multiplier=1, min=4, max=10))
 @app.task(name="worker.tasks.cleanup_old_runs")
-def cleanup_old_runs() -> dict[str, int]:
-    """Clean up old runs based on status-specific retention periods.
+def cleanup_old_runs() -> dict[str, int | dict[str, int]]:
+    """Clean up stale and old runs.
 
-    Retention periods (configurable via settings):
+    Phase 1 - Stale run detection (configurable via settings):
+    - pending > 30 min → failed (worker never picked up)
+    - running > 2 hours → failed (worker crashed)
+    - cancelling > 10 min → cancelled (revoke failed)
+
+    Phase 2 - Retention cleanup (configurable via settings):
     - completed: 30 days (default)
     - failed: 7 days (default) - keep artifacts for debugging
     - cancelled: 7 days (default) - keep artifacts for debugging
@@ -263,7 +268,56 @@ def cleanup_old_runs() -> dict[str, int]:
         now = datetime.now(UTC)
         total_deleted = 0
 
-        # Define retention periods per status
+        # Phase 1: Handle stale runs (orphaned in intermediate states)
+        stale_counts = {"pending": 0, "running": 0, "cancelling": 0}
+
+        # Stale pending runs (worker never picked up task)
+        stale_pending_cutoff = now - timedelta(minutes=settings.stale_pending_timeout_minutes)
+        stale_pending = session.exec(
+            select(Run).where(
+                Run.status == "pending",
+                Run.created_at < stale_pending_cutoff,
+            )
+        ).all()
+        for run in stale_pending:
+            run.status = "failed"
+            run.error_message = "Timed out waiting for worker"
+            run.updated_at = now
+            stale_counts["pending"] += 1
+
+        # Stale running runs (worker crashed)
+        stale_running_cutoff = now - timedelta(minutes=settings.stale_running_timeout_minutes)
+        stale_running = session.exec(
+            select(Run).where(
+                Run.status == "running",
+                Run.updated_at < stale_running_cutoff,
+            )
+        ).all()
+        for run in stale_running:
+            run.status = "failed"
+            run.error_message = "Worker terminated unexpectedly"
+            run.updated_at = now
+            stale_counts["running"] += 1
+
+        # Stale cancelling runs (revoke failed, worker died)
+        stale_cancelling_cutoff = now - timedelta(minutes=settings.stale_cancelling_timeout_minutes)
+        stale_cancelling = session.exec(
+            select(Run).where(
+                Run.status == "cancelling",
+                Run.updated_at < stale_cancelling_cutoff,
+            )
+        ).all()
+        for run in stale_cancelling:
+            run.status = "cancelled"
+            run.error_message = "Cancelled - worker was terminated"
+            run.updated_at = now
+            stale_counts["cancelling"] += 1
+
+        if any(stale_counts.values()):
+            session.commit()
+            logger.info("stale_runs_cleaned", **stale_counts)
+
+        # Phase 2: Define retention periods per status
         retention_config = {
             "completed": settings.artifacts_retention_days_completed,
             "failed": settings.artifacts_retention_days_failed,
@@ -324,9 +378,9 @@ def cleanup_old_runs() -> dict[str, int]:
 
         session.commit()
 
-        logger.info("cleanup_completed", total_deleted=total_deleted)
+        logger.info("cleanup_completed", total_deleted=total_deleted, **stale_counts)
 
-        return {"deleted": total_deleted}
+        return {"deleted": total_deleted, "stale_fixed": stale_counts}
 
 
 @app.task(name="worker.tasks.list_templates")

@@ -83,6 +83,20 @@ class Settings(BaseSettings):
         description="Days to retain artifacts from completed runs before cleanup",
     )
 
+    # Stale run detection (for cleanup task)
+    stale_pending_timeout_minutes: int = Field(
+        default=30,
+        description="Minutes before a 'pending' run is marked as failed (worker never picked up)",
+    )
+    stale_running_timeout_minutes: int = Field(
+        default=120,
+        description="Minutes before a 'running' run is marked as failed (worker crashed)",
+    )
+    stale_cancelling_timeout_minutes: int = Field(
+        default=10,
+        description="Minutes before a 'cancelling' run is marked as cancelled (revoke failed)",
+    )
+
     # Observability
     log_level: str = Field(default="INFO", description="Logging level")
     otel_enabled: bool = Field(default=False, description="Enable OpenTelemetry")

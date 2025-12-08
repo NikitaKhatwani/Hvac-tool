@@ -77,7 +77,21 @@ if st.session_state["active_run_id"]:
             "cancelled": "⚫",
         }
 
-        st.subheader(f"{status_emojis.get(status, '⚪')} Status: {status.upper()}")
+        # Status line with cancel button for running/pending
+        col_status_label, col_cancel = st.columns([3, 1])
+        with col_status_label:
+            st.subheader(f"{status_emojis.get(status, '⚪')} Status: {status.upper()}")
+        with col_cancel:
+            if status in ["pending", "running"] and st.button(
+                "🛑 Cancel", type="secondary", key="cancel_active_sim"
+            ):
+                try:
+                    result = client.cancel_run(run_id)
+                    message = result.get("message") or "Cancellation requested"
+                    st.success(f"{message}")
+                    st.rerun()
+                except Exception as cancel_err:
+                    st.error(f"Failed to cancel: {cancel_err}")
 
         # Show runtime and metadata
         col_status1, col_status2, col_status3 = st.columns(3)
@@ -94,18 +108,6 @@ if st.session_state["active_run_id"]:
         # Show parameters in expander
         with st.expander("📋 View Simulation Parameters"):
             st.json(run.get("params", {}))
-
-        # Cancel button for pending/running simulations
-        if status in ["pending", "running"] and st.button(
-            "🛑 Cancel Simulation", type="secondary", key="cancel_active_sim"
-        ):
-            try:
-                result = client.cancel_run(run_id)
-                message = result.get("message") or "Cancellation requested successfully"
-                st.success(f"Cancellation requested: {message}")
-                st.rerun()
-            except Exception as cancel_err:
-                st.error(f"Failed to cancel simulation: {cancel_err}")
 
         # Auto-polling logic with progress bar
         if status in ["pending", "running"]:

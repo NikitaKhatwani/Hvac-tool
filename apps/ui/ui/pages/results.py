@@ -25,15 +25,30 @@ try:
     with st.spinner("Loading run data..."):
         run = client.get_run(run_id)
 
-    # Display status
+    # Display status with cancel button for running/pending
     status = run.get("status", "unknown")
     status_colors = {
         "completed": "🟢",
         "running": "🟡",
         "pending": "⚪",
         "failed": "🔴",
+        "cancelling": "🟠",
+        "cancelled": "⚫",
     }
-    st.subheader(f"Status: {status_colors.get(status, '⚪')} {status.upper()}")
+    col_status, col_cancel = st.columns([3, 1])
+    with col_status:
+        st.subheader(f"Status: {status_colors.get(status, '⚪')} {status.upper()}")
+    with col_cancel:
+        if status in ["pending", "running"] and st.button(
+            "🛑 Cancel", type="secondary", key="cancel_results_sim"
+        ):
+            try:
+                result = client.cancel_run(run_id)
+                message = result.get("message") or "Cancellation requested"
+                st.success(f"{message}")
+                st.rerun()
+            except Exception as cancel_err:
+                st.error(f"Failed to cancel: {cancel_err}")
 
     # Show metadata
     col1, col2, col3 = st.columns(3)
