@@ -23,6 +23,7 @@ from typing import Any
 from uuid import UUID
 
 import pandas as pd
+from sqlalchemy.orm.attributes import flag_modified
 from sqlmodel import Session, select
 
 from core.config import get_settings
@@ -176,6 +177,8 @@ def reprocess_run_eui(session: Session, run_id: UUID, dry_run: bool = False) -> 
         if updated:
             if not dry_run:
                 run.metrics = metrics
+                # Flag the JSON field as modified so SQLAlchemy detects the change
+                flag_modified(run, "metrics")
                 session.add(run)
                 session.commit()
             result["status"] = "updated"
