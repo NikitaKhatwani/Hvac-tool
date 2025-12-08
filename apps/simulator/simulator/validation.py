@@ -559,9 +559,6 @@ VENTILATION_LOAD_REQUIREMENTS = [
     ),
 ]
 
-# All required variables across all features
-ALL_REQUIREMENTS = TEMPERATURE_BINS_REQUIREMENTS + VENTILATION_LOAD_REQUIREMENTS
-
 # Required Output:SQLite configuration
 OUTPUT_SQLITE_REQUIREMENT = OutputSQLiteRequirement(
     required_option="SimpleAndTabular",
@@ -591,7 +588,9 @@ def _initialize_default_registry() -> None:
     registry = get_default_registry()
 
     # Register output variable validator
-    registry.register(OutputVariableValidator(TEMPERATURE_BINS_REQUIREMENTS))
+    registry.register(
+        OutputVariableValidator(TEMPERATURE_BINS_REQUIREMENTS + VENTILATION_LOAD_REQUIREMENTS)
+    )
 
     # Register SQLite validator
     registry.register(OutputSQLiteValidator(OUTPUT_SQLITE_REQUIREMENT))
