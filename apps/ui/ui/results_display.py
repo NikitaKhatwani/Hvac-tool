@@ -1,5 +1,6 @@
 """Shared results display components for Streamlit UI."""
 
+import math
 from typing import Any
 
 import pandas as pd
@@ -95,15 +96,28 @@ def render_results(
             st.subheader(f"🏢 Zone Performance ({period_label})")
 
             # Create zone dataframe with both peak types
+            # Note: For "building" (whole-building) zone, design peaks are hidden since
+            # summing individual zone design peaks has no physical meaning - only
+            # coincident peaks represent the actual whole-building peak demand.
             zone_df = pd.DataFrame(
                 [
                     {
                         "Run Period": z.get("run_period_name", "Unknown"),
                         "Zone": z.get("zone_name", "Unknown"),
                         "Type": z.get("zone_type", "unknown"),
-                        "Design Peak Heat (kW)": z.get("design_peak_heat_w", 0) / 1000,
+                        # Hide design peaks for building zone (sum has no physical meaning)
+                        # Using NaN displays as empty cell in Streamlit
+                        "Design Peak Heat (kW)": (
+                            math.nan
+                            if z.get("zone_type") == "building"
+                            else z.get("design_peak_heat_w", 0) / 1000
+                        ),
                         "Coincident Peak Heat (kW)": z.get("coincident_peak_heat_w", 0) / 1000,
-                        "Design Peak Cool (kW)": z.get("design_peak_cool_w", 0) / 1000,
+                        "Design Peak Cool (kW)": (
+                            math.nan
+                            if z.get("zone_type") == "building"
+                            else z.get("design_peak_cool_w", 0) / 1000
+                        ),
                         "Coincident Peak Cool (kW)": z.get("coincident_peak_cool_w", 0) / 1000,
                         "EUI (kWh/m²/yr)": z.get("eui_kwh_per_m2_per_year", 0),
                     }
@@ -111,7 +125,22 @@ def render_results(
                 ]
             )
 
-            st.dataframe(zone_df, use_container_width=True)
+            # Format numeric columns and replace NaN with "-"
+            display_df = zone_df.copy()
+            numeric_cols = [
+                "Design Peak Heat (kW)",
+                "Coincident Peak Heat (kW)",
+                "Design Peak Cool (kW)",
+                "Coincident Peak Cool (kW)",
+                "EUI (kWh/m²/yr)",
+            ]
+
+            def format_value(x: float) -> str:
+                return "-" if pd.isna(x) else f"{x:.2f}"
+
+            for col in numeric_cols:
+                display_df[col] = display_df[col].apply(format_value)
+            st.dataframe(display_df, use_container_width=True)
 
             # Peak loads chart - Design vs Coincident
             col_chart1, col_chart2 = st.columns(2)
