@@ -504,8 +504,9 @@ def test_sat_reset_applied_to_correct_setpoint_managers(template_name: str) -> N
 
     for space_type in metadata["space_types"]:
         st_params = test_params.space_type_params[space_type]
-        expected_sat_min = st_params.cooling_setpoint_c - 11.1
-        expected_sat_max = expected_sat_min + 5.5
+        # New formula: MIN(10°C, cooling_setpoint - 11.1°C), MAX(21.1°C, min + 2.8°C)
+        expected_sat_min = min(10.0, st_params.cooling_setpoint_c - 11.1)
+        expected_sat_max = max(21.1, expected_sat_min + 2.8)
 
         # Find setpoint managers for this space type
         # Match by HVAC Air Loop Name containing space type identifier
@@ -637,8 +638,8 @@ def test_computed_setpoints_in_rendered_idf(template_name: str) -> None:
         heating_unoccupied = st_params.heating_setpoint_c + st_params.heating_setback_delta_c
         cooling_occupied = st_params.cooling_setpoint_c
         cooling_unoccupied = st_params.cooling_setpoint_c + st_params.cooling_setback_delta_c
-        sat_min = st_params.cooling_setpoint_c - 11.1
-        sat_max = sat_min + 5.5
+        sat_min = min(10.0, st_params.cooling_setpoint_c - 11.1)
+        sat_max = max(21.1, sat_min + 2.8)
 
         # Check these values appear in the IDF (as strings with reasonable precision)
         for value, name in [

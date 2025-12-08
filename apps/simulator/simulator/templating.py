@@ -173,10 +173,10 @@ def render_idf(params: SimulationParams, template_name: str = DEFAULT_TEMPLATE) 
             st_dict["cooling_setpoint_c"] + st_dict["cooling_setback_delta_c"]
         )
         # Compute SAT reset temperatures for SetpointManager:Warmest
-        # Minimum SAT = cooling setpoint - 11.1°C (20°F delta)
-        # Maximum SAT = Minimum SAT + 5.5°C (10°F range)
-        st_dict["sat_reset_min_c"] = st_dict["cooling_setpoint_c"] - 11.1
-        st_dict["sat_reset_max_c"] = st_dict["sat_reset_min_c"] + 5.5
+        # Minimum SAT = MIN(10°C, cooling_setpoint - 11.1°C) - caps cold supply
+        # Maximum SAT = MAX(21.1°C, Minimum SAT + 2.8°C) - ensures comfortable reset range
+        st_dict["sat_reset_min_c"] = min(10.0, st_dict["cooling_setpoint_c"] - 11.1)
+        st_dict["sat_reset_max_c"] = max(21.1, st_dict["sat_reset_min_c"] + 2.8)
         space_type_params_dict[st] = st_dict
 
     # Build context from params model
