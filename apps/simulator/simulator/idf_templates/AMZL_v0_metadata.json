@@ -12,8 +12,8 @@
   },
   "default_params": {
     "Office": {
-      "roof_u_value_w_per_m2_k": 0.27,
-      "wall_u_value_w_per_m2_k": 0.35,
+      "roof_u_value_w_per_m2_k": 0.2841,
+      "wall_u_value_w_per_m2_k": 0.3968,
       "lighting_power_density_w_per_m2": 5.38,
       "equipment_power_density_w_per_m2": 8.07,
       "infiltration_rate_m3_per_s_per_m2": 0.0001,
@@ -24,8 +24,8 @@
       "cooling_setback_delta_c": 3.0
     },
     "Warehouse": {
-      "roof_u_value_w_per_m2_k": 0.27,
-      "wall_u_value_w_per_m2_k": 0.35,
+      "roof_u_value_w_per_m2_k": 0.2841,
+      "wall_u_value_w_per_m2_k": 0.3968,
       "lighting_power_density_w_per_m2": 3.23,
       "equipment_power_density_w_per_m2": 3.01,
       "infiltration_rate_m3_per_s_per_m2": 0.0004,
