@@ -398,3 +398,19 @@ Pre-commit hooks (`.pre-commit-config.yaml`):
 - Auto-formatting with ruff
 - Type checking with pyright
 - Install with: `uv run pre-commit install`
+
+## IDF Template Parameterization
+
+When processing a new IDF model file with Jinja2 parameters:
+
+1. **Do NOT use automated scripts** - Each IDF has unique zone names/structure that breaks regex patterns
+2. **Parameterize manually** with Claude's help, replacing hardcoded values with Jinja2 expressions for:
+   - Envelope U-values (roof, wall) via `Material:NoMass` thermal resistance
+   - Internal loads (lighting, equipment power density) via `Lights` and `ElectricEquipment`
+   - Ventilation rates via `DesignSpecification:OutdoorAir`
+   - Infiltration rates via `ZoneInfiltration:DesignFlowRate`
+   - HVAC setpoints via `Schedule:Compact` (heating/cooling schedules)
+   - SAT reset via `SetpointManager:Warmest`
+3. **Verify validation requirements** - Check `validation.py` for required Output:Variable statements and add any missing objects to the IDF
+4. **Update metadata** - Update `*_metadata.json` with zone mappings and default parameter values
+5. **Test with EnergyPlus** - Run a simulation to verify the template renders and executes correctly
