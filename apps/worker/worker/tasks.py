@@ -403,7 +403,7 @@ def get_template_metadata(template_name: str) -> dict[str, Any]:
         template_name: Name of the template
 
     Returns:
-        Dict with template_name, space_types, and default_params
+        Dict with template_name, description, readme, space_types, and default_params
     """
     from simulator.templating import get_default_space_type_params, load_template_metadata
 
@@ -412,6 +412,8 @@ def get_template_metadata(template_name: str) -> dict[str, Any]:
 
     return {
         "template_name": template_name,
+        "description": metadata.get("description"),
+        "readme": metadata.get("readme"),
         "space_types": metadata.get("space_types", []),
         "default_params": {k: v.model_dump() for k, v in default_params.items()},
     }

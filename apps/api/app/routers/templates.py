@@ -77,6 +77,8 @@ async def list_templates(celery: CeleryApp) -> list[str]:
                 "application/json": {
                     "example": {
                         "template_name": "AMZL_v0",
+                        "description": "Amazon Last Mile Delivery Station",
+                        "readme": "**Template Assumptions**\n\n- Single-story building\n- VAV HVAC system",
                         "space_types": ["Office", "Warehouse"],
                         "default_params": {
                             "Office": _EXAMPLE_SPACE_TYPE_PARAMS,
@@ -133,6 +135,8 @@ async def get_template_metadata(template_name: str, celery: CeleryApp) -> Templa
 
     return TemplateMetadataResponse(
         template_name=template_name,
+        description=result.get("description"),  # type: ignore[arg-type]
+        readme=result.get("readme"),  # type: ignore[arg-type]
         space_types=result.get("space_types", []),  # type: ignore[arg-type]
         default_params=default_params,
     )

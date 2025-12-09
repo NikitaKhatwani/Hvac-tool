@@ -162,6 +162,11 @@ class TemplateMetadataResponse(BaseModel):
     """Response for template metadata including space types."""
 
     template_name: str = Field(description="Name of the IDF template")
+    description: str | None = Field(default=None, description="Short description of the template")
+    readme: str | None = Field(
+        default=None,
+        description="Markdown-formatted readme explaining template assumptions and details",
+    )
     space_types: list[str] = Field(description="Available space types in this template")
     default_params: dict[str, SpaceTypeParams] = Field(
         description="Default parameters for each space type"

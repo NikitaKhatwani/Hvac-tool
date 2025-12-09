@@ -212,15 +212,22 @@ def render_simulation_parameters(client: APIClient) -> dict[str, Any] | None:
     template_metadata: dict[str, Any] = {}
     space_types: list[str] = []
     default_params: dict[str, dict[str, Any]] = {}
+    template_readme: str | None = None
 
     try:
         template_metadata = client.get_template_metadata(selected_template)
         space_types = template_metadata.get("space_types", [])
         default_params = template_metadata.get("default_params", {})
+        template_readme = template_metadata.get("readme")
     except Exception as e:
         st.warning(f"Could not load template metadata: {e}")
         # Fallback to hardcoded values
         space_types = ["Office", "Warehouse"]
+
+    # Display template readme in expander if available
+    if template_readme:
+        with st.expander("ℹ️ Template Assumptions", expanded=False):
+            st.markdown(template_readme)
 
     st.divider()
     st.subheader("Weather & Location")

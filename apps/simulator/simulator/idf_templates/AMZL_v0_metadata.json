@@ -1,6 +1,7 @@
 {
   "template_name": "AMZL_v0",
   "description": "Amazon Last Mile Delivery Station - Multi-zone warehouse and office facility",
+  "readme": "**AMZL_v0 Template Assumptions**\n\n**Geometry:** Single-story building with 6 thermal zones - 2 office zones and 4 warehouse zones (1 core + 3 perimeter).\n\n**HVAC System:** Variable Air Volume (VAV) with hot water reheat coils. District heating and cooling plants (idealized - infinite capacity).\n\n**Schedules:** Nighttime occupancy assumed.\n\n**Envelope:** Mass construction with parameterized roof/wall U-values. Windows on office perimeter only.",
   "space_types": ["Office", "Warehouse"],
   "zone_space_type_mapping": {
     "Office_1": "Office",
