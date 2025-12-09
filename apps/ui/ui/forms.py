@@ -243,9 +243,14 @@ def render_simulation_parameters(client: APIClient) -> dict[str, Any] | None:
             weather_available = False
             weather_files = []
 
-        # Apply simplified mode: limit to 3 weather files
+        # Apply simplified mode: show curated list of representative climates
         if settings.ui_simplified_mode and weather_files:
-            weather_files = weather_files[:3]
+            # Preferred cities for demo: hot/humid, mild, cold
+            preferred_cities = ["Phoenix", "Chicago", "Miami"]
+            filtered = [
+                wf for wf in weather_files if any(city in wf["city"] for city in preferred_cities)
+            ]
+            weather_files = filtered if filtered else weather_files[:3]
 
         if weather_available and weather_files:
             weather_options = {}
