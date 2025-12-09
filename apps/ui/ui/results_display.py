@@ -189,42 +189,47 @@ def render_results(
                 display_df[col] = display_df[col].apply(format_value)
             st.dataframe(display_df, use_container_width=True)
 
-            # Peak loads chart - Design vs Coincident
-            st.write("**Peak Loads: Design vs Coincident**")
-            st.caption("Design = Equipment sizing | Coincident = Actual concurrent")
+            # Peak loads chart - Design vs Coincident (simplified mode shows only design)
+            if settings.ui_simplified_mode:
+                st.write("**Peak Loads**")
+            else:
+                st.write("**Peak Loads: Design vs Coincident**")
+                st.caption("Design = Equipment sizing | Coincident = Actual concurrent")
             fig_peaks = go.Figure()
             fig_peaks.add_trace(
                 go.Bar(
-                    name="Design Heat",
+                    name="Design Heat" if not settings.ui_simplified_mode else "Heating",
                     x=zone_df["Zone"],
                     y=zone_df["Design Peak Heat (kW)"],
                     marker_color="darkred",
                 )
             )
-            fig_peaks.add_trace(
-                go.Bar(
-                    name="Coincident Heat",
-                    x=zone_df["Zone"],
-                    y=zone_df["Coincident Peak Heat (kW)"],
-                    marker_color="indianred",
+            if not settings.ui_simplified_mode:
+                fig_peaks.add_trace(
+                    go.Bar(
+                        name="Coincident Heat",
+                        x=zone_df["Zone"],
+                        y=zone_df["Coincident Peak Heat (kW)"],
+                        marker_color="indianred",
+                    )
                 )
-            )
             fig_peaks.add_trace(
                 go.Bar(
-                    name="Design Cool",
+                    name="Design Cool" if not settings.ui_simplified_mode else "Cooling",
                     x=zone_df["Zone"],
                     y=zone_df["Design Peak Cool (kW)"],
                     marker_color="darkblue",
                 )
             )
-            fig_peaks.add_trace(
-                go.Bar(
-                    name="Coincident Cool",
-                    x=zone_df["Zone"],
-                    y=zone_df["Coincident Peak Cool (kW)"],
-                    marker_color="lightblue",
+            if not settings.ui_simplified_mode:
+                fig_peaks.add_trace(
+                    go.Bar(
+                        name="Coincident Cool",
+                        x=zone_df["Zone"],
+                        y=zone_df["Coincident Peak Cool (kW)"],
+                        marker_color="lightblue",
+                    )
                 )
-            )
             fig_peaks.update_layout(
                 barmode="group",
                 yaxis_title="Peak Load (kW)",
