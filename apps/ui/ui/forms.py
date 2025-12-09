@@ -270,7 +270,7 @@ def render_simulation_parameters(client: APIClient) -> dict[str, Any] | None:
                 options=list(weather_options.keys()),
                 format_func=lambda x: weather_options[x],  # pyright: ignore[reportUnknownLambdaType]
                 index=default_index,
-                help="Select a weather file for the simulation. Go to Weather Files page to browse or upload custom files.",
+                help="Select a weather file for the simulation",
             )
         else:
             st.warning(

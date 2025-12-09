@@ -140,6 +140,10 @@ def render_results(
         if zones:
             period_label = selected_period or "All Periods"
             st.subheader(f"🏢 Zone Performance ({period_label})")
+            st.caption(
+                "Zone types: **Core** = interior (no exterior walls) · "
+                "**Perimeter** = edge zones · **Building** = whole-building total"
+            )
 
             # Create zone dataframe with both peak types
             # Note: For "building" (whole-building) zone, design peaks are hidden since
@@ -241,6 +245,10 @@ def render_results(
 
             # Monthly EFLH visualization
             st.subheader("📅 Monthly Equivalent Full-Load Hours (EFLH)")
+            st.caption(
+                "EFLH = hours at peak load to match monthly energy. "
+                "Higher values indicate more heating/cooling demand."
+            )
 
             # Get whole-building data
             building_zone = next((z for z in zones if z.get("zone_type") == "building"), None)
@@ -312,6 +320,10 @@ def render_results(
 def _render_temperature_bins(building_zone: dict[str, Any] | None) -> None:
     """Render temperature bins visualization."""
     st.subheader("🌡️ Energy by Outdoor Temperature")
+    st.caption(
+        "Energy consumption grouped by outdoor temperature ranges. "
+        "Shows heating/cooling thresholds and climate sensitivity."
+    )
 
     if not building_zone or not building_zone.get("demand_bins"):
         st.info("Temperature bin data not available")
