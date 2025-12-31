@@ -56,6 +56,8 @@ Output:Variable,*,Zone Air System Sensible Heating Rate,Hourly;
 Output:Variable,*,Zone Air System Sensible Cooling Rate,Hourly;
 Output:Variable,*,Zone Mechanical Ventilation Heating Load Increase Energy,Hourly;
 Output:Variable,*,Zone Mechanical Ventilation Cooling Load Increase Energy,Hourly;
+Output:Variable,*,Zone Thermostat Heating Setpoint Temperature,Hourly;
+Output:Variable,*,Zone Thermostat Cooling Setpoint Temperature,Hourly;
 
 Output:SQLite,
   SimpleAndTabular;
@@ -281,6 +283,8 @@ Output:Variable,*,Zone Air System Sensible Heating Rate,Hourly;
 Output:Variable,*,Zone Air System Sensible Cooling Rate,Hourly;
 Output:Variable,*,Zone Mechanical Ventilation Heating Load Increase Energy,Hourly;
 Output:Variable,*,Zone Mechanical Ventilation Cooling Load Increase Energy,Hourly;
+Output:Variable,*,Zone Thermostat Heating Setpoint Temperature,Hourly;
+Output:Variable,*,Zone Thermostat Cooling Setpoint Temperature,Hourly;
 
 Output:SQLite,
   SimpleAndTabular;
@@ -321,6 +325,8 @@ Output:Variable,*,Zone Air System Sensible Heating Rate,Hourly;
 Output:Variable,*,Zone Air System Sensible Cooling Rate,Hourly;
 Output:Variable,*,Zone Mechanical Ventilation Heating Load Increase Energy,Hourly;
 Output:Variable,*,Zone Mechanical Ventilation Cooling Load Increase Energy,Hourly;
+Output:Variable,*,Zone Thermostat Heating Setpoint Temperature,Hourly;
+Output:Variable,*,Zone Thermostat Cooling Setpoint Temperature,Hourly;
 
 Output:SQLite,
   SimpleAndTabular;
@@ -348,12 +354,14 @@ class TestParseOutputVariables:
         validator = OutputVariableValidator([])
         variables = validator.parse(valid_idf_content)
 
-        assert len(variables) == 5
+        assert len(variables) == 7
         assert "Site Outdoor Air Drybulb Temperature" in variables
         assert "Zone Air System Sensible Heating Rate" in variables
         assert "Zone Air System Sensible Cooling Rate" in variables
         assert "Zone Mechanical Ventilation Heating Load Increase Energy" in variables
         assert "Zone Mechanical Ventilation Cooling Load Increase Energy" in variables
+        assert "Zone Thermostat Heating Setpoint Temperature" in variables
+        assert "Zone Thermostat Cooling Setpoint Temperature" in variables
 
     def test_parse_empty_idf(self) -> None:
         """Test parsing IDF with no output variables."""
