@@ -25,6 +25,8 @@ help:
 install:
 	@echo "Installing dependencies with uv..."
 	uv sync --all-packages
+	@echo "Creating artifacts directory..."
+	mkdir -p artifacts
 	@echo "Installing pre-commit hooks..."
 	uv run pre-commit install
 
@@ -42,7 +44,7 @@ dev:
 
 # Per-service targets invoked via $(MAKE) so each is a separate make process
 run-api:
-	@cd apps/api && uv run uvicorn app.main:app --reload --port 8000
+	@cd apps/api && uv run uvicorn app.main:app --reload --port 8001
 
 run-worker:
 	@cd apps/worker && uv run celery -A worker.celery_app worker --loglevel=info
@@ -62,7 +64,7 @@ down:
 
 migrate:
 	@echo "Running Alembic migrations..."
-	cd migrations && uv run alembic upgrade head
+	uv run alembic -c migrations/alembic.ini upgrade head
 
 seed:
 	@echo "Seeding sample data..."
