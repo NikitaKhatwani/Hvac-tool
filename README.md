@@ -38,12 +38,18 @@ This is a **uv workspace monorepo** with independently buildable/deployable serv
 
 - Python 3.11+
 - [uv](https://github.com/astral-sh/uv) package manager
+- [Git LFS](https://git-lfs.com/) (for IDF template files)
 - Docker & Docker Compose
 - EnergyPlus 25.1+ (for actual simulation runs)
 
 ### Setup
 
 ```bash
+# Clone and pull LFS files
+git clone <repo-url>
+cd amazon-cap
+git lfs pull
+
 # Install dependencies
 make install
 
