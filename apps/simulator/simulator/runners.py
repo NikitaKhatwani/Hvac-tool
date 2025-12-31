@@ -199,10 +199,10 @@ def run_simulation(
         if cancellation_check and cancellation_check():
             raise CancellationError("Simulation cancelled during IDF generation")
 
-        idf_content = render_idf(params)
+        idf_content = render_idf(params, template_name=params.template_name)
         idf_path = output_path / "in.idf"
         idf_path.write_text(idf_content)
-        logger.info("idf_generated", path=str(idf_path))
+        logger.info("idf_generated", path=str(idf_path), template=params.template_name)
 
         # Inject design days from DDY file
         if progress_callback:

@@ -559,6 +559,24 @@ VENTILATION_LOAD_REQUIREMENTS = [
     ),
 ]
 
+# Define required output variables for thermostat setpoint visualization
+THERMOSTAT_SETPOINT_REQUIREMENTS = [
+    OutputVariableRequirement(
+        variable_name="Zone Thermostat Heating Setpoint Temperature",
+        description="Heating setpoint temperature for zone temperature visualization",
+        feature="thermostat_setpoints",
+        error_code="MISSING_HEATING_SETPOINT",
+        example="Output:Variable,*,Zone Thermostat Heating Setpoint Temperature,Hourly;",
+    ),
+    OutputVariableRequirement(
+        variable_name="Zone Thermostat Cooling Setpoint Temperature",
+        description="Cooling setpoint temperature for zone temperature visualization",
+        feature="thermostat_setpoints",
+        error_code="MISSING_COOLING_SETPOINT",
+        example="Output:Variable,*,Zone Thermostat Cooling Setpoint Temperature,Hourly;",
+    ),
+]
+
 # Required Output:SQLite configuration
 OUTPUT_SQLITE_REQUIREMENT = OutputSQLiteRequirement(
     required_option="SimpleAndTabular",
@@ -589,7 +607,11 @@ def _initialize_default_registry() -> None:
 
     # Register output variable validator
     registry.register(
-        OutputVariableValidator(TEMPERATURE_BINS_REQUIREMENTS + VENTILATION_LOAD_REQUIREMENTS)
+        OutputVariableValidator(
+            TEMPERATURE_BINS_REQUIREMENTS
+            + VENTILATION_LOAD_REQUIREMENTS
+            + THERMOSTAT_SETPOINT_REQUIREMENTS
+        )
     )
 
     # Register SQLite validator

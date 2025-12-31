@@ -1,0 +1,45 @@
+{
+  "template_name": "AMZL_v1_HP",
+  "description": "Amazon Last Mile - Heat Pump RTU (HVACTemplate:Zone:PTHP)",
+  "space_types": ["Office", "Warehouse"],
+  "zone_space_type_mapping": {
+    "Office_1": "Office",
+    "Office_2": "Office",
+    "Warehouse_core": "Warehouse",
+    "Warehouse_peri_1": "Warehouse",
+    "Warehouse_peri_2": "Warehouse",
+    "Warehouse_peri_3": "Warehouse"
+  },
+  "default_params": {
+    "Office": {
+      "roof_u_value_w_per_m2_k": 0.2841,
+      "wall_u_value_w_per_m2_k": 0.3968,
+      "lighting_power_density_w_per_m2": 5.38,
+      "equipment_power_density_w_per_m2": 8.07,
+      "infiltration_rate_m3_per_s_per_m2": 0.0001,
+      "ventilation_rate_m3_per_s_per_m2": 0.0006,
+      "heating_setpoint_c": 20.0,
+      "heating_setback_delta_c": -2.8,
+      "cooling_setpoint_c": 24.0,
+      "cooling_setback_delta_c": 3.0,
+      "cooling_cop": 3.5,
+      "heating_cop": 3.0,
+      "hp_min_oat_c": -8.3
+    },
+    "Warehouse": {
+      "roof_u_value_w_per_m2_k": 0.2841,
+      "wall_u_value_w_per_m2_k": 0.3968,
+      "lighting_power_density_w_per_m2": 3.23,
+      "equipment_power_density_w_per_m2": 3.01,
+      "infiltration_rate_m3_per_s_per_m2": 0.0004,
+      "ventilation_rate_m3_per_s_per_m2": 0.0006,
+      "heating_setpoint_c": 20.0,
+      "heating_setback_delta_c": -2.8,
+      "cooling_setpoint_c": 24.0,
+      "cooling_setback_delta_c": 3.0,
+      "cooling_cop": 3.2,
+      "heating_cop": 2.8,
+      "hp_min_oat_c": -8.3
+    }
+  }
+}

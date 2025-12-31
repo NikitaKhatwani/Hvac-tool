@@ -22,7 +22,10 @@
       "heating_setpoint_c": 20.0,
       "heating_setback_delta_c": -2.8,
       "cooling_setpoint_c": 24.0,
-      "cooling_setback_delta_c": 3.0
+      "cooling_setback_delta_c": 3.0,
+      "cooling_cop": 3.5,
+      "heating_cop": 3.0,
+      "hp_min_oat_c": -8.3
     },
     "Warehouse": {
       "roof_u_value_w_per_m2_k": 0.2841,
@@ -34,7 +37,10 @@
       "heating_setpoint_c": 20.0,
       "heating_setback_delta_c": -2.8,
       "cooling_setpoint_c": 24.0,
-      "cooling_setback_delta_c": 3.0
+      "cooling_setback_delta_c": 3.0,
+      "cooling_cop": 3.2,
+      "heating_cop": 2.8,
+      "hp_min_oat_c": -8.3
     }
   }
 }

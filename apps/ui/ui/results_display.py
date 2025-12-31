@@ -48,6 +48,15 @@ def _cached_list_artifacts(_base_url: str, run_id: str) -> list[dict[str, Any]]:
     return client.list_artifacts(run_id)
 
 
+@st.cache_data(ttl=60, show_spinner=False)
+def _cached_get_peak_load_components(_base_url: str, run_id: str) -> dict[str, Any]:
+    """Cached peak load components. TTL=60s for completed runs."""
+    from ui.client import APIClient
+
+    client = APIClient(base_url=_base_url)
+    return client.get_peak_load_components(run_id)
+
+
 @st.cache_data(ttl=300, show_spinner=False)
 def _cached_get_weather_file(_base_url: str, weather_id: str) -> dict[str, Any] | None:
     """Cached weather file metadata. TTL=5min - rarely changes."""
@@ -243,6 +252,10 @@ def render_results(
             )
             st.plotly_chart(fig_peaks, use_container_width=True)
 
+            # Peak Load Breakdown visualization (hidden in simplified mode)
+            if not settings.ui_simplified_mode:
+                _render_peak_load_breakdown(client, run_id)
+
             # Monthly EFLH visualization
             st.subheader("📅 Monthly Equivalent Full-Load Hours (EFLH)")
             st.caption(
@@ -413,6 +426,461 @@ def _render_temperature_bins(building_zone: dict[str, Any] | None) -> None:
             st.plotly_chart(fig_c, use_container_width=True)
         else:
             st.info("Celsius bin data not available")
+
+
+def _create_polar_heatmap_figure(
+    data: list[float],
+    load_type: str,
+    start_month: int = 0,
+    end_month: int = 11,
+) -> go.Figure | None:
+    """Create a polar heatmap figure for the given load data at hourly resolution.
+
+    Args:
+        data: List of 8760 hourly load values
+        load_type: "cooling" or "heating"
+        start_month: Start month index (0=Jan, 11=Dec)
+        end_month: End month index (0=Jan, 11=Dec)
+    """
+    import numpy as np
+
+    if not data or len(data) < 8760:
+        return None
+
+    # Convert to numpy array and reshape to (365, 24) - days x hours
+    data_array = np.array(data[:8760]) / 1000  # Convert to kW
+    daily_data = data_array.reshape(365, 24)
+
+    # Month labels and days
+    month_names = [
+        "Jan",
+        "Feb",
+        "Mar",
+        "Apr",
+        "May",
+        "Jun",
+        "Jul",
+        "Aug",
+        "Sep",
+        "Oct",
+        "Nov",
+        "Dec",
+    ]
+    days_per_month = [31, 28, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31]
+
+    # Calculate day-of-year for each month start
+    month_start_days = [0]
+    for days in days_per_month[:-1]:
+        month_start_days.append(month_start_days[-1] + days)
+
+    # Filter to selected month range
+    start_day = month_start_days[start_month]
+    end_day = month_start_days[end_month] + days_per_month[end_month]
+
+    filtered_data = daily_data[start_day:end_day, :]
+    num_days = end_day - start_day
+
+    # Build filtered month info for ticks and hover
+    filtered_months = list(range(start_month, end_month + 1))
+    filtered_month_names = [month_names[m] for m in filtered_months]
+
+    # Calculate tick positions for filtered view
+    filtered_month_start_days = []
+    cumulative_day = 0
+    for m in filtered_months:
+        filtered_month_start_days.append(cumulative_day)
+        cumulative_day += days_per_month[m]
+
+    fig = go.Figure()
+
+    # Color scale - blue for cooling, orange/red for heating
+    colorscale = "Blues" if load_type == "cooling" else "OrRd"
+    max_val = float(np.max(filtered_data))
+    min_val = float(np.min(filtered_data))
+
+    # Create bars for each hour ring
+    degrees_per_day = 360 / num_days
+
+    for hour in range(23, -1, -1):
+        values = filtered_data[:, hour]
+        theta = [(d * degrees_per_day + degrees_per_day / 2) for d in range(num_days)]
+
+        # Create customdata with date info
+        customdata = []
+        day_counter = 0
+        for m in filtered_months:
+            for day_in_month in range(1, days_per_month[m] + 1):
+                if day_counter < num_days:
+                    customdata.append(
+                        [f"{month_names[m]} {day_in_month}", hour, values[day_counter]]
+                    )
+                    day_counter += 1
+
+        fig.add_trace(
+            go.Barpolar(
+                r=[1] * num_days,
+                theta=theta,
+                width=[degrees_per_day * 0.95] * num_days,
+                marker={
+                    "color": values,
+                    "colorscale": colorscale,
+                    "cmin": min_val,
+                    "cmax": max_val,
+                    "line": {"width": 0},
+                },
+                base=[hour] * num_days,
+                name=f"Hour {hour}",
+                showlegend=False,
+                hovertemplate=(
+                    "<b>%{customdata[0]}</b><br>"
+                    "Hour: %{customdata[1]}:00<br>"
+                    "Load: %{customdata[2]:.1f} kW<extra></extra>"
+                ),
+                customdata=customdata,
+            )
+        )
+
+    # Update layout
+    title_emoji = "❄️" if load_type == "cooling" else "🔥"
+
+    # Month tick positions for filtered view
+    month_tick_vals = [d * degrees_per_day for d in filtered_month_start_days]
+
+    fig.update_layout(
+        polar={
+            "radialaxis": {
+                "visible": True,
+                "range": [0, 24],
+                "tickvals": [6, 12, 18, 24],
+                "ticktext": ["6am", "12pm", "6pm", "12am"],
+                "tickfont": {"size": 9, "color": "gray"},
+                "showgrid": False,
+                "showline": False,
+            },
+            "angularaxis": {
+                "tickvals": month_tick_vals,
+                "ticktext": filtered_month_names,
+                "direction": "clockwise",
+                "rotation": 90,
+                "showgrid": False,
+            },
+            "bgcolor": "rgba(0,0,0,0)",
+        },
+        showlegend=False,
+        height=400,
+        title={
+            "text": f"{title_emoji} {load_type.title()}",
+            "x": 0.5,
+            "font": {"size": 16},
+        },
+        margin={"t": 60, "b": 20, "l": 20, "r": 20},
+        xaxis={"visible": False},
+        yaxis={"visible": False},
+    )
+
+    # Add colorbar
+    fig.add_trace(
+        go.Scatter(
+            x=[],
+            y=[],
+            mode="markers",
+            marker={
+                "colorscale": colorscale,
+                "cmin": min_val,
+                "cmax": max_val,
+                "colorbar": {
+                    "title": {"text": "kW", "side": "right"},
+                    "thickness": 12,
+                    "len": 0.6,
+                    "y": 0.5,
+                },
+                "showscale": True,
+            },
+            showlegend=False,
+            hoverinfo="none",
+        )
+    )
+
+    return fig
+
+
+def _render_polar_load_heatmap(
+    heating_loads: dict[str, list[float]],
+    cooling_loads: dict[str, list[float]],
+    run_id: str,
+) -> None:
+    """Render polar heatmaps showing load patterns across months and hours."""
+    import numpy as np
+
+    st.subheader("🌡️ Load Pattern Heatmap")
+    st.caption(
+        "Polar heatmaps at hourly resolution. Angular = day of year, radial = hour of day. "
+        "Data: EnergyPlus `Zone Air System Sensible Heating/Cooling Rate`, summed across all zones."
+    )
+
+    # Check if we have data
+    if not heating_loads and not cooling_loads:
+        st.info("No load data available for polar heatmap")
+        return
+
+    # Sum loads across all zones
+    def sum_zone_loads(loads: dict[str, list[float]]) -> list[float]:
+        if not loads:
+            return []
+        zone_arrays = [np.array(v) for v in loads.values()]
+        return np.sum(zone_arrays, axis=0).tolist()
+
+    total_heating = sum_zone_loads(heating_loads)
+    total_cooling = sum_zone_loads(cooling_loads)
+
+    # Need 8760 hours for a full year for at least one load type
+    has_cooling = len(total_cooling) >= 8760
+    has_heating = len(total_heating) >= 8760
+
+    if not has_cooling and not has_heating:
+        st.info("Insufficient data for polar heatmap (requires full year)")
+        return
+
+    # Month range selector
+    month_names = [
+        "Jan",
+        "Feb",
+        "Mar",
+        "Apr",
+        "May",
+        "Jun",
+        "Jul",
+        "Aug",
+        "Sep",
+        "Oct",
+        "Nov",
+        "Dec",
+    ]
+
+    col_range, _ = st.columns([2, 1])
+    with col_range:
+        month_range = st.select_slider(
+            "Month Range",
+            options=month_names,
+            value=("Jan", "Dec"),
+            key=f"polar_month_range_{run_id}",
+        )
+
+    start_month = month_names.index(month_range[0])
+    end_month = month_names.index(month_range[1])
+
+    # Create side-by-side charts
+    col_cool, col_heat = st.columns(2)
+
+    with col_cool:
+        if has_cooling:
+            fig_cool = _create_polar_heatmap_figure(
+                total_cooling, "cooling", start_month, end_month
+            )
+            if fig_cool:
+                st.plotly_chart(fig_cool, use_container_width=True)
+        else:
+            st.info("No cooling data")
+
+    with col_heat:
+        if has_heating:
+            fig_heat = _create_polar_heatmap_figure(
+                total_heating, "heating", start_month, end_month
+            )
+            if fig_heat:
+                st.plotly_chart(fig_heat, use_container_width=True)
+        else:
+            st.info("No heating data")
+
+
+def _render_peak_load_breakdown(client: APIClient, run_id: str) -> None:
+    """Render interactive peak load component breakdown visualization."""
+    st.subheader("🔍 Peak Load Breakdown")
+    st.caption(
+        "Interactive breakdown of what drives peak cooling and heating loads. "
+        "Select a zone and load type to see component-level details."
+    )
+
+    try:
+        peak_data = _cached_get_peak_load_components(client.base_url, run_id)
+
+        if not peak_data:
+            st.info("Peak load component data not available")
+            return
+
+        # Get available load types and zones
+        available_load_types = list(peak_data.keys())
+        if not available_load_types:
+            st.info("No peak load data found")
+            return
+
+        # Create controls in columns
+        col_load, col_zone = st.columns(2)
+
+        with col_load:
+            load_type = st.radio(
+                "Load Type",
+                options=available_load_types,
+                format_func=lambda x: "🔥 Heating" if x == "heating" else "❄️ Cooling",
+                horizontal=True,
+                key=f"peak_load_type_{run_id}",
+            )
+
+        # Get zones for selected load type
+        load_data = peak_data.get(load_type, {})
+        zones = load_data.get("zones", [])
+
+        if not zones:
+            st.info(f"No {load_type} peak data available")
+            return
+
+        zone_names = [z["zone_name"] for z in zones]
+
+        with col_zone:
+            selected_zone = st.selectbox(
+                "Zone",
+                options=zone_names,
+                key=f"peak_zone_{run_id}",
+                help="Select 'Total Facility' for whole-building view or individual zones",
+            )
+
+        # Find selected zone data
+        zone_data = next((z for z in zones if z["zone_name"] == selected_zone), None)
+        if not zone_data:
+            st.warning("Selected zone data not found")
+            return
+
+        # Display time of peak
+        time_of_peak = zone_data.get("time_of_peak", "Unknown")
+        total_load_kw = zone_data.get("total_load_w", 0) / 1000
+
+        # Info metrics
+        metric_cols = st.columns(3)
+        with metric_cols[0]:
+            st.metric("Time of Peak", time_of_peak)
+        with metric_cols[1]:
+            st.metric(
+                f"Total {load_type.title()} Load",
+                f"{total_load_kw:.1f} kW",
+            )
+        with metric_cols[2]:
+            # Calculate tons for cooling
+            if load_type == "cooling":
+                tons = zone_data.get("total_load_w", 0) / 3517
+                st.metric("Cooling Capacity", f"{tons:.1f} tons")
+            else:
+                st.metric("", "")
+
+        # Get components and prepare data for visualization
+        components = zone_data.get("components", [])
+        if not components:
+            st.info("No component breakdown available")
+            return
+
+        # Define category colors
+        category_colors = {
+            "internal": "#FF6B6B",  # Warm red for internal gains
+            "envelope": "#4ECDC4",  # Teal for envelope
+            "infiltration": "#95E1D3",  # Light green for infiltration
+            "other": "#A8A8A8",  # Gray for other
+        }
+
+        # Prepare data for horizontal bar chart
+        component_names = []
+        component_values = []
+        component_colors = []
+        component_categories = []
+        component_percentages = []
+
+        # Calculate total for percentages (absolute values for both heating and cooling)
+        total_absolute = sum(abs(c["value_w"]) for c in components)
+
+        for comp in components:
+            name = comp["name"]
+            value = comp["value_w"]
+            category = comp["category"]
+
+            # For display: use absolute value but show sign in label
+            abs_value = abs(value) / 1000  # Convert to kW
+
+            # Skip very small values
+            if abs_value < 0.1:
+                continue
+
+            # For heating, losses are negative - show as positive bars
+            # For cooling, gains are positive
+            display_value = abs_value
+
+            percentage = (abs(value) / total_absolute * 100) if total_absolute > 0 else 0
+
+            # Add sign indicator for clarity
+            if load_type == "heating" and value < 0:
+                label = f"{name} (loss)"
+            elif load_type == "cooling" and value > 0:
+                label = f"{name} (gain)"
+            else:
+                label = name
+
+            component_names.append(label)
+            component_values.append(display_value)
+            component_colors.append(category_colors.get(category, category_colors["other"]))
+            component_categories.append(category)
+            component_percentages.append(percentage)
+
+        # Create horizontal bar chart
+        fig = go.Figure()
+
+        # Add bars
+        fig.add_trace(
+            go.Bar(
+                y=component_names,
+                x=component_values,
+                orientation="h",
+                marker_color=component_colors,
+                text=[
+                    f"{v:.1f} kW ({p:.1f}%)"
+                    for v, p in zip(component_values, component_percentages, strict=True)
+                ],
+                textposition="auto",
+                hovertemplate="<b>%{y}</b><br>Load: %{x:.1f} kW<extra></extra>",
+            )
+        )
+
+        # Update layout
+        title_text = f"{'Heating' if load_type == 'heating' else 'Cooling'} Peak Load Components - {selected_zone}"
+        fig.update_layout(
+            title=title_text,
+            xaxis_title="Load (kW)",
+            yaxis_title="",
+            height=max(300, len(component_names) * 40 + 100),  # Dynamic height based on components
+            showlegend=False,
+            yaxis={"categoryorder": "total ascending"},  # Sort by value
+            margin={"l": 200},  # Extra left margin for labels
+        )
+
+        st.plotly_chart(fig, use_container_width=True)
+
+        # Add category legend
+        with st.expander("📊 Category Legend", expanded=False):
+            legend_cols = st.columns(4)
+            categories_shown = set(component_categories)
+            category_labels = {
+                "internal": "Internal Gains (lights, equipment, people)",
+                "envelope": "Envelope (walls, roof, windows)",
+                "infiltration": "Infiltration & Air Transfer",
+                "other": "Other",
+            }
+            for i, (cat, label) in enumerate(category_labels.items()):
+                if cat in categories_shown:
+                    with legend_cols[i % 4]:
+                        color = category_colors[cat]
+                        st.markdown(
+                            f'<span style="color:{color}">●</span> {label}',
+                            unsafe_allow_html=True,
+                        )
+
+    except Exception as e:
+        st.warning(f"Could not load peak load breakdown: {e}")
 
 
 def _render_calculator_export(
@@ -795,6 +1263,8 @@ def _render_timeseries(client: APIClient, run_id: str, selected_period: str | No
             # Zone temperatures (hidden in simplified mode)
             if not settings.ui_simplified_mode:
                 zone_temps = timeseries.get("zone_temperatures", {})
+                heating_setpoints = timeseries.get("heating_setpoints", {})
+                cooling_setpoints = timeseries.get("cooling_setpoints", {})
                 if zone_temps:
                     st.write("**Zone Temperatures Over Time**")
                     temp_data: dict[str, Any] = {"Timestamp": parsed_timestamps}
@@ -809,8 +1279,59 @@ def _render_timeseries(client: APIClient, run_id: str, selected_period: str | No
                         title="Zone Air Temperatures",
                         labels={"value": "Temperature (°C)", "variable": "Zone"},
                     )
+
+                    # Add thermostat setpoint lines (dashed) if available
+                    # Group by unique setpoint patterns (different space types have different setpoints)
+                    def get_unique_setpoints(
+                        setpoints: dict[str, list[float]],
+                    ) -> dict[str, list[float]]:
+                        """Group zones by unique setpoint patterns, return one per pattern."""
+                        unique: dict[str, list[float]] = {}
+                        seen_patterns: dict[tuple[float, ...], str] = {}
+                        for zone_name, values in setpoints.items():
+                            # Use first 24 values as pattern key (one day) for efficiency
+                            pattern_key = tuple(values[:24]) if len(values) >= 24 else tuple(values)
+                            if pattern_key not in seen_patterns:
+                                seen_patterns[pattern_key] = zone_name
+                                unique[zone_name] = values
+                        return unique
+
+                    # Add heating setpoints (one line per unique pattern/space type)
+                    unique_heating = get_unique_setpoints(heating_setpoints)
+                    heating_colors = ["orange", "coral", "darkorange"]
+                    for i, (zone_name, values) in enumerate(unique_heating.items()):
+                        color = heating_colors[i % len(heating_colors)]
+                        fig_temp.add_scatter(
+                            x=parsed_timestamps.tolist(),
+                            y=values,
+                            mode="lines",
+                            name=f"Heating Setpoint ({zone_name})",
+                            line={"dash": "dash", "color": color, "width": 1.5},
+                            showlegend=True,
+                        )
+
+                    # Add cooling setpoints (one line per unique pattern/space type)
+                    unique_cooling = get_unique_setpoints(cooling_setpoints)
+                    cooling_colors = ["dodgerblue", "deepskyblue", "royalblue"]
+                    for i, (zone_name, values) in enumerate(unique_cooling.items()):
+                        color = cooling_colors[i % len(cooling_colors)]
+                        fig_temp.add_scatter(
+                            x=parsed_timestamps.tolist(),
+                            y=values,
+                            mode="lines",
+                            name=f"Cooling Setpoint ({zone_name})",
+                            line={"dash": "dash", "color": color, "width": 1.5},
+                            showlegend=True,
+                        )
+
                     _configure_timeseries_xaxis(fig_temp)
                     st.plotly_chart(fig_temp, use_container_width=True)
+
+            # Polar load heatmap (hidden in simplified mode)
+            if not settings.ui_simplified_mode:
+                heating_loads = timeseries.get("heating_loads", {})
+                cooling_loads = timeseries.get("cooling_loads", {})
+                _render_polar_load_heatmap(heating_loads, cooling_loads, run_id)
 
             # Heating and cooling loads
             heating_loads = timeseries.get("heating_loads", {})

@@ -44,6 +44,23 @@ class SpaceTypeParams(BaseModel):
         description="Cooling setback delta in °C (typically positive)"
     )
 
+    # HVAC equipment performance (RTU/Heat Pump) - optional with defaults
+    cooling_cop: float = Field(
+        default=3.5,
+        gt=0,
+        description="DX cooling coefficient of performance (W/W)",
+    )
+    heating_cop: float = Field(
+        default=3.0,
+        gt=0,
+        description="Heat pump heating coefficient of performance (W/W)",
+    )
+    hp_min_oat_c: float = Field(
+        default=-8.3,
+        description="Minimum outdoor air temperature for heat pump operation (°C). "
+        "Below this temperature, electric backup provides 100% of heating.",
+    )
+
 
 class SimulationParams(BaseModel):
     """Parameters for an EnergyPlus simulation run.
@@ -51,6 +68,12 @@ class SimulationParams(BaseModel):
     All thermal parameters are specified per space type via `space_type_params`.
     Building geometry parameters are building-wide.
     """
+
+    # Template selection (defaults to AMZL_v0 for backwards compatibility)
+    template_name: str = Field(
+        default="AMZL_v0",
+        description="IDF template name (e.g., 'AMZL_v0', 'AMZL_v1_HP')",
+    )
 
     # Weather (required)
     weather_file_id: str = Field(description="Weather file ID (UUID or WMO station code)")

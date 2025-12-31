@@ -380,6 +380,7 @@ def render_simulation_parameters(client: APIClient) -> dict[str, Any] | None:
         return None
 
     params: dict[str, Any] = {
+        "template_name": selected_template,
         "weather_file_id": selected_weather,
         "space_type_params": space_type_params,
     }

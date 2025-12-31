@@ -124,6 +124,16 @@ DERIVED_PARAM_MAPPING: dict[str, list[str]] = {
     "cooling_setback_delta_c": ["cooling_setpoint_unoccupied_c"],
 }
 
+# Optional params that may not be used by all template types.
+# These are declared in metadata for consistency but only apply to certain HVAC systems.
+# - cooling_cop, heating_cop, hp_min_oat_c: Only used by RTU/heat pump templates (e.g., PTHP)
+#   District heating/cooling templates don't need these params.
+OPTIONAL_PARAMS: set[str] = {
+    "cooling_cop",
+    "heating_cop",
+    "hp_min_oat_c",
+}
+
 
 # =============================================================================
 # Layer 1: Metadata ↔ DTO Validation
@@ -159,6 +169,9 @@ def test_all_metadata_params_used_in_template(template_name: str) -> None:
 
     Accounts for computed/derived parameters (e.g., heating_setpoint_c
     may be used as heating_setpoint_occupied_c in the template).
+
+    Optional params (defined in OPTIONAL_PARAMS) are skipped - these are
+    declared in metadata for consistency but only apply to certain HVAC systems.
     """
     metadata = load_template_metadata(template_name)
     template_path = get_template_path(template_name)
@@ -166,6 +179,10 @@ def test_all_metadata_params_used_in_template(template_name: str) -> None:
 
     for space_type in metadata["space_types"]:
         for param in metadata["default_params"][space_type]:
+            # Skip optional params - they may not be used by all template types
+            if param in OPTIONAL_PARAMS:
+                continue
+
             # Check if base param is used directly
             base_used = (space_type, param) in used_vars
 
@@ -625,10 +642,16 @@ def test_computed_setpoints_in_rendered_idf(template_name: str) -> None:
 
     Checks that the derived values (occupied/unoccupied setpoints,
     SAT reset temps) are correctly calculated and present.
+
+    SAT reset values are only checked for templates with SetpointManager:Warmest
+    objects (e.g., VAV systems). PTHP templates don't use SAT reset.
     """
     metadata = load_template_metadata(template_name)
     test_params = build_test_params_with_unique_values(metadata)
     idf = render_idf(test_params, template_name)
+
+    # Check if template uses SAT reset (has SetpointManager:Warmest)
+    has_sat_reset = "SetpointManager:Warmest" in idf
 
     for space_type in metadata["space_types"]:
         st_params = test_params.space_type_params[space_type]
@@ -638,18 +661,28 @@ def test_computed_setpoints_in_rendered_idf(template_name: str) -> None:
         heating_unoccupied = st_params.heating_setpoint_c + st_params.heating_setback_delta_c
         cooling_occupied = st_params.cooling_setpoint_c
         cooling_unoccupied = st_params.cooling_setpoint_c + st_params.cooling_setback_delta_c
-        sat_min = min(10.0, st_params.cooling_setpoint_c - 11.1)
-        sat_max = max(21.1, sat_min + 2.8)
 
-        # Check these values appear in the IDF (as strings with reasonable precision)
-        for value, name in [
+        # Build list of values to check - always check thermostat setpoints
+        values_to_check = [
             (heating_occupied, "heating_occupied"),
             (heating_unoccupied, "heating_unoccupied"),
             (cooling_occupied, "cooling_occupied"),
             (cooling_unoccupied, "cooling_unoccupied"),
-            (sat_min, "sat_reset_min"),
-            (sat_max, "sat_reset_max"),
-        ]:
+        ]
+
+        # Only check SAT reset values for templates that use SetpointManager:Warmest
+        if has_sat_reset:
+            sat_min = min(10.0, st_params.cooling_setpoint_c - 11.1)
+            sat_max = max(21.1, sat_min + 2.8)
+            values_to_check.extend(
+                [
+                    (sat_min, "sat_reset_min"),
+                    (sat_max, "sat_reset_max"),
+                ]
+            )
+
+        # Check these values appear in the IDF (as strings with reasonable precision)
+        for value, name in values_to_check:
             # Check for the value with 1 decimal place
             value_str = f"{value:.1f}"
             assert (

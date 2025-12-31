@@ -146,6 +146,38 @@ class APIClient:
         result: dict[str, Any] = response.json()
         return result
 
+    def get_peak_load_components(self, run_id: str) -> dict[str, Any]:
+        """Get peak cooling and heating load component breakdowns.
+
+        Returns component-level breakdowns showing what drives peak loads,
+        for both individual zones and the whole facility.
+
+        Response format:
+        {
+            "cooling": {
+                "load_type": "cooling",
+                "zones": [
+                    {
+                        "zone_name": "Total Facility",
+                        "time_of_peak": "09-JUL-08:00",
+                        "total_load_w": 355570.0,
+                        "components": [
+                            {"name": "Walls & Roof", "value_w": 83122.5, "category": "envelope"},
+                            {"name": "Lighting", "value_w": 95120.0, "category": "internal"},
+                            ...
+                        ]
+                    },
+                    ...
+                ]
+            },
+            "heating": {...}
+        }
+        """
+        response = self.session.get(f"{self.base_url}/timeseries/{run_id}/peak-load-components")
+        response.raise_for_status()
+        result: dict[str, Any] = response.json()
+        return result
+
     def list_artifacts(self, run_id: str) -> list[dict[str, Any]]:
         """List artifacts for a specific run."""
         response = self.session.get(
